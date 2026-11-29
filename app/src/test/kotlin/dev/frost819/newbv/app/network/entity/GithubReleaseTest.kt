@@ -358,6 +358,19 @@ class GithubReleaseTest {
         assertThat(release.versionLabel).isEqualTo("1.1.0.r145.0b1c2d3e")
     }
 
+    @Test
+    fun `versionLabel extracts parenthesized version from fork release title`() {
+        // 本 fork 的 release 标题把版本号放在末尾全角括号内
+        val release = releaseWithName("newBV-Bangumi v0.1.14（0.1.14.r238.7a7a16f0）")
+        assertThat(release.versionLabel).isEqualTo("0.1.14.r238.7a7a16f0")
+    }
+
+    @Test
+    fun `versionLabel extracts parenthesized version with ascii parens`() {
+        val release = releaseWithName("newBV-Bangumi v0.1.14 (0.1.14.r238.7a7a16f0)")
+        assertThat(release.versionLabel).isEqualTo("0.1.14.r238.7a7a16f0")
+    }
+
     private fun releaseWithName(name: String) =
         GithubRelease(
             assets = emptyList(),
