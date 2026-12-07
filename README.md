@@ -6,9 +6,13 @@
 
 **BV 的架构重构版**
 
+> 本仓库是 [Frost819/newBV](https://github.com/Frost819/newBV) 的二改版（fork）：
+> 在跟随上游同步的同时叠加了部分功能与界面改动，差异见
+> [本 fork 与上游的差异](#本-fork-与上游的差异)。App 名称、包名与产物命名均与上游保持一致。
+
 [![Android Sdk Require](https://img.shields.io/badge/Android-5.0%2B-informational?logo=android)](https://apilevels.com/#:~:text=Jetpack%20Compose%20requires%20a%20minSdk%20of%2021%20or%20higher)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
-[![Release](https://img.shields.io/github/v/release/Frost819/newBV?label=release&logo=github)](../../releases)
+[![Release](https://img.shields.io/github/v/release/xmbl4399/newBV-Bangumi?label=release&logo=github)](../../releases)
 
 **newBV 不支持在中国大陆地区内使用，如有相关使用需求请使用 [云视听小电视](https://app.bilibili.com)**
 
@@ -43,11 +47,11 @@ newBV 是基于 [BV](https://github.com/aaa1115910/bv) 重构的 [哔哩哔哩](
 - Hilt 依赖注入
 - 仅 Media3 播放器，VOD + Live 双兼容
 - 完全删除代理逻辑（ProxyArea / Ali CDN 等）
-- 模块化拆分：`app` / `core` / `data` / `bili-api` / `player` / `danmaku` / `danmaku-engine` / `bili-subtitle`
+- 模块化拆分：`app` / `core` / `data` / `bili-api` / `bili-api-grpc` / `bangumi-api`（本 fork 新增）/ `player` / `danmaku` / `danmaku-engine` / `bili-subtitle`
 
 ### 性能
 
-在 TV 1080p 模拟器（x86 / API 28）、release 混淆构建下与原版 BV 对比：
+以下为上游 newBV 公布的数据（TV 1080p 模拟器 x86 / API 28、release 混淆构建），本 fork 未单独复测：
 
 | 指标 | newBV | 原版 BV | 提升 |
 |---|---|---|---|
@@ -58,6 +62,32 @@ newBV 是基于 [BV](https://github.com/aaa1115910/bv) 重构的 [哔哩哔哩](
 
 - 补全单元测试
 - 补全接口集成测试
+
+## 本 fork 与上游的差异
+
+本 fork 跟随上游 `Frost819/newBV` 同步，App 名称、包名（`dev.frost819.newbv`）与产物命名均保持不变，在此基础上叠加以下改动。
+
+### 新增 / 保留的功能
+
+- **新番表**：首页新增「新番表」Tab（位于 TV动画 之前），数据取自 Bangumi 周历接口，按「今日 → 往前回溯」排列，今天分组标题高亮；接口自带 1 小时缓存，菜单键可强制刷新。
+- **可调网格列数**：「界面设置」新增视频 / 番剧网格列数（默认视频 5 列、番剧 6 列），全部分页网格跟随设置。
+- **Bangumi 设置**：「BGM 接口设置」（官方 / 反代自动切换）、「隐藏无评分条目」。
+- **搜索增强**：所有搜索入口统一记录历史；搜索结果页分类栏按 ↓ 直接聚焦第一条结果。
+- **播放器入口**：底部控件提供「下一集」与「分集」入口，直进播放器（无详情页上下文）时也会补种分集列表。
+- **界面缩放**：按屏幕长边自适应（720P = 1.0 基准，逻辑宽度恒定约 1280dp），不再需要首次启动的模式选择页；手动改过后不再被覆盖。
+- **更新检查**：检查本仓库 `xmbl4399/newBV-Bangumi` 的 Release，下载到的是同签名 APK，可直接覆盖升级。
+- **网络地址族偏好**：「设置 → 其他 → 网络地址族」支持自动 / IPv4 优先 / IPv6 优先 / 仅 IPv4。
+
+### 与上游的差异
+
+- 不包含上游的播放器三栏整合页（与上游播放器结构冲突，已放弃并跟随上游实现）。
+- `docs/` 开发文档保留在版本控制内（上游已移出）。
+- 首页默认 Tab 为「推荐」。
+
+### 版本与安装
+
+- 版本号沿用上游「从 tag 推导」的规则，本 fork 独立维护 `v0.1.x` 版本线。
+- APK 使用个人通用签名（CN=xmbl4399），与官方 newBV 签名不同，无法覆盖安装官方版本；与既往 fork 版本可覆盖升级。
 
 ## 构建
 
@@ -74,6 +104,7 @@ newBV 是基于 [BV](https://github.com/aaa1115910/bv) 重构的 [哔哩哔哩](
 ## 致谢
 
 - [aaa1115910/bv](https://github.com/aaa1115910/bv) — 本项目源自 BV 的重构
+- [Frost819/newBV](https://github.com/Frost819/newBV) — 本仓库二改所基于的上游项目
 - [cat3399/blbl](https://github.com/cat3399/blbl) — 部分实现（弹幕分段加载等）参考 / 移植自该项目
 - [akdanmaku](https://github.com/Frost819/AkDanmaku) — 弹幕渲染引擎
 
