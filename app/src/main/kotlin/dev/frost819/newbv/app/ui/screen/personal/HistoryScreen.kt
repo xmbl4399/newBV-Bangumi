@@ -154,6 +154,7 @@ fun HistoryScreen(
                 isError = state.historyError,
                 hasMore = state.historyHasMore,
                 itemsIsEmpty = state.historyItems.isEmpty(),
+                onRetry = { viewModel.loadHistory() },
             )
         }
     }

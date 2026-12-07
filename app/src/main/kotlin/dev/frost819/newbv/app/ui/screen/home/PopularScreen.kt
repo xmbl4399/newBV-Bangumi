@@ -115,6 +115,7 @@ fun PopularScreen(
                 isError = state.popularError,
                 hasMore = state.popularHasMore,
                 itemsIsEmpty = state.popularItems.isEmpty(),
+                onRetry = { viewModel.loadPopular() },
             )
         }
     }

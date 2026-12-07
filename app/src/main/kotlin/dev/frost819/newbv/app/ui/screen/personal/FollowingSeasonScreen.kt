@@ -168,6 +168,7 @@ fun FollowingSeasonScreen(
                     isError = state.followingError,
                     hasMore = state.followingHasMore,
                     itemsIsEmpty = state.followingSeasons.isEmpty(),
+                    onRetry = { viewModel.loadFollowingSeasons() },
                 )
             }
         }

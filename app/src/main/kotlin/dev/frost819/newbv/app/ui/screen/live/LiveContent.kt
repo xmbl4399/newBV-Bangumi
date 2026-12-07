@@ -52,6 +52,7 @@ import coil3.compose.AsyncImage
 import dev.frost819.newbv.app.ui.component.FocusSaver
 import dev.frost819.newbv.app.ui.component.GridSpacing
 import dev.frost819.newbv.app.ui.component.ListFooterTip
+import dev.frost819.newbv.app.ui.component.RetryButton
 import dev.frost819.newbv.app.ui.component.TvLazyVerticalGrid
 import dev.frost819.newbv.app.ui.component.focusSaverItem
 import dev.frost819.newbv.app.ui.component.livecard.LiveRoomCard
@@ -141,11 +142,17 @@ fun LiveContent(
             }
         } else if (state.followError) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    text = "加载失败",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        text = "加载失败",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    RetryButton(onClick = { viewModel.loadFollowLive() })
+                }
             }
         } else if (state.followItems.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -229,6 +236,7 @@ fun LiveContent(
                 isError = state.recommendError,
                 hasMore = state.recommendHasMore,
                 itemsIsEmpty = state.recommendItems.isEmpty(),
+                onRetry = { viewModel.loadMoreRecommend() },
             )
         }
     }

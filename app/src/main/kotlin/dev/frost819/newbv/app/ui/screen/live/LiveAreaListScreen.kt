@@ -224,6 +224,7 @@ private fun LiveAreaListScreen(
                     isError = state.isError,
                     hasMore = state.hasMore,
                     itemsIsEmpty = state.items.isEmpty(),
+                    onRetry = { viewModel.loadMore() },
                 )
             }
         }
