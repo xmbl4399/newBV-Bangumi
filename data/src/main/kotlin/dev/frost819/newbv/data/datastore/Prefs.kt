@@ -500,9 +500,9 @@ object Prefs {
         get() =
             (delegateMap[PrefKeys.density] as? PrefDelegate<Float, Float>)
                 ?.flow
-                ?.map { it as? Float ?: 2f }
-                ?.stateIn(scope, SharingStarted.Eagerly, 2f)
-                ?: MutableStateFlow(2f)
+                ?.map { it as? Float ?: 1f }
+                ?.stateIn(scope, SharingStarted.Eagerly, 1f)
+                ?: MutableStateFlow(1f)
 
     /**
      * B 站视频网格列数 Flow（实时响应设置变更）。

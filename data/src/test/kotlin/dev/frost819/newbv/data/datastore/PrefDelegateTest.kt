@@ -149,14 +149,14 @@ class PrefDelegateTest {
     @Test
     fun `densityFlow returns StateFlow with default value`() {
         val flow = Prefs.densityFlow
-        assertThat(flow.value).isEqualTo(2f)
+        assertThat(flow.value).isEqualTo(1f)
     }
 
     @Test
     fun `densityFlow reflects changes`() =
         runBlocking {
             val flow = Prefs.densityFlow
-            assertThat(flow.value).isEqualTo(2f)
+            assertThat(flow.value).isEqualTo(1f)
 
             Prefs.density = 3.5f
             delay(200)

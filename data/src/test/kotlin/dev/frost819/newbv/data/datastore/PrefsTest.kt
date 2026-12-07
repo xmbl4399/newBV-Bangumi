@@ -395,7 +395,7 @@ class PrefsTest {
 
             assertThat(Prefs.isLogin).isFalse()
             assertThat(Prefs.uid).isEqualTo(0L)
-            assertThat(Prefs.density).isEqualTo(2f)
+            assertThat(Prefs.density).isEqualTo(1f)
         }
 
     // ===== flowOf 测试 =====
