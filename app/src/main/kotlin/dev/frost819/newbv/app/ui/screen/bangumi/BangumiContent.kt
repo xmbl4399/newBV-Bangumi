@@ -144,6 +144,7 @@ fun BangumiContent(
                 onItemClick = { title ->
                     navController.navigate(SearchResultRoute(keyword = title))
                 },
+                onRetry = viewModel::refresh,
             )
         }
     }
@@ -158,12 +159,14 @@ fun BangumiContent(
  * @param uiState 当前 UI 状态。
  * @param focusSaver 焦点恢复器。
  * @param onItemClick 点击封面回调（参数为条目标题，用于跳搜索结果页）。
+ * @param onRetry 底部失败提示的重试回调。
  */
 @Composable
 private fun BangumiGrid(
     uiState: BangumiUiState,
     focusSaver: FocusSaver,
     onItemClick: (String) -> Unit,
+    onRetry: () -> Unit,
 ) {
     val gridState = rememberLazyGridState()
 
@@ -272,6 +275,7 @@ private fun BangumiGrid(
                 isError = uiState.error,
                 hasMore = uiState.loading,
                 itemsIsEmpty = uiState.items.isEmpty(),
+                onRetry = onRetry,
             )
         }
     }

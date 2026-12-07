@@ -138,6 +138,7 @@ fun BangumiCalendarContent(
                 isError = uiState.error,
                 hasMore = false,
                 itemsIsEmpty = !uiState.hasItems && !uiState.loading,
+                onRetry = viewModel::refresh,
             )
         }
     }

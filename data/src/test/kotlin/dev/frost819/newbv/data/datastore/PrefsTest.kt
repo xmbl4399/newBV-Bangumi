@@ -160,8 +160,8 @@ class PrefsTest {
     }
 
     @Test
-    fun `default firstHomeTopNavItem is Popular`() {
-        assertThat(Prefs.firstHomeTopNavItem).isEqualTo(HomeTopNavItem.Popular)
+    fun `default firstHomeTopNavItem is Recommend`() {
+        assertThat(Prefs.firstHomeTopNavItem).isEqualTo(HomeTopNavItem.Recommend)
     }
 
     @Test
