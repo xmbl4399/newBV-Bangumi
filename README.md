@@ -6,8 +6,9 @@
 
 **BV 的架构重构版**
 
-> 本仓库是 [Frost819/newBV](https://github.com/Frost819/newBV) 的二改版（fork）：
-> 在跟随上游同步的同时叠加了部分功能与界面改动，差异见
+> 本仓库原为 [Frost819/newBV](https://github.com/Frost819/newBV) 的二改版（fork）。
+> 上游随作者账号已于 2026-12 删除，本仓库最后同步到上游最终提交 `9ea43419`（2026-12-15，
+> v1.2.3 之后的 6 个提交），此后由本仓库独立维护。叠加的功能与界面改动见
 > [本 fork 与上游的差异](#本-fork-与上游的差异)。App 名称、包名与产物命名均与上游保持一致。
 
 [![Android Sdk Require](https://img.shields.io/badge/Android-5.0%2B-informational?logo=android)](https://apilevels.com/#:~:text=Jetpack%20Compose%20requires%20a%20minSdk%20of%2021%20or%20higher)
@@ -65,7 +66,8 @@ newBV 是基于 [BV](https://github.com/aaa1115910/bv) 重构的 [哔哩哔哩](
 
 ## 本 fork 与上游的差异
 
-本 fork 跟随上游 `Frost819/newBV` 同步，App 名称、包名（`dev.frost819.newbv`）与产物命名均保持不变，在此基础上叠加以下改动。
+本仓库原跟随上游 `Frost819/newBV` 同步，上游删除后以本仓库为准独立维护（提交历史与 MIT 版权保留）。
+App 名称、包名（`dev.frost819.newbv`）与产物命名均与上游保持一致，在此基础上叠加以下改动。
 
 ### 新增 / 保留的功能
 
@@ -84,10 +86,19 @@ newBV 是基于 [BV](https://github.com/aaa1115910/bv) 重构的 [哔哩哔哩](
 - `docs/` 开发文档保留在版本控制内（上游已移出）。
 - 首页默认 Tab 为「推荐」。
 
+### 上游状态
+
+- 上游 `Frost819/newBV` 随作者账号于 2026-12 删除（`github.com/Frost819` 及其全部仓库均 404），
+  最后公开提交为 `9ea43419`（2026-12-15），本仓库已合并到该状态，之后不再有上游更新。
+- 对上游基础设施的依赖已清理：崩溃上报不再硬编码旧后端，改由 `local.properties` 的
+  `crashReport.endpoint` / `crashReport.token` 配置（见 [`local.properties.template`](local.properties.template)），
+  留空则只保留本地崩溃日志、不上传；GitHub Actions 的 Release 流程改为手动触发（上游的
+  R8 mapping 上传步骤已移除）。
+
 ### 版本与安装
 
-- 版本号沿用上游「从 tag 推导」的规则，本 fork 独立维护 `v0.1.x` 版本线。
-- APK 使用个人通用签名（CN=xmbl4399），与官方 newBV 签名不同，无法覆盖安装官方版本；与既往 fork 版本可覆盖升级。
+- 版本号沿用上游「从 tag 推导」的规则（只认 `v` 前缀的版本 tag），本仓库独立维护 `v0.1.x` 版本线。
+- APK 使用个人通用签名（CN=xmbl4399），与上游官方 newBV 签名不同，无法覆盖安装官方版本；与既往本仓库版本可覆盖升级。
 
 ## 构建
 
@@ -104,9 +115,9 @@ newBV 是基于 [BV](https://github.com/aaa1115910/bv) 重构的 [哔哩哔哩](
 ## 致谢
 
 - [aaa1115910/bv](https://github.com/aaa1115910/bv) — 本项目源自 BV 的重构
-- [Frost819/newBV](https://github.com/Frost819/newBV) — 本仓库二改所基于的上游项目
+- Frost819/newBV — 本仓库二改所基于的上游项目（上游仓库已于 2026-12 删除，感谢原作者）
 - [cat3399/blbl](https://github.com/cat3399/blbl) — 部分实现（弹幕分段加载等）参考 / 移植自该项目
-- [akdanmaku](https://github.com/Frost819/AkDanmaku) — 弹幕渲染引擎
+- akdanmaku — 弹幕渲染引擎（原仓库已随上游删除，源码 vendored 在 [`danmaku-engine/`](danmaku-engine/)）
 
 ## License
 
