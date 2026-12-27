@@ -21,6 +21,7 @@ import dev.frost819.newbv.app.util.PlaybackCandidate
 import dev.frost819.newbv.app.util.PlayerConstants
 import dev.frost819.newbv.app.util.VideoCapabilityProvider
 import dev.frost819.newbv.app.util.VideoDecodeProfile
+import dev.frost819.newbv.app.util.closedRangeOnlyHostsLast
 import dev.frost819.newbv.app.util.collectCodecs
 import dev.frost819.newbv.app.util.findTrack
 import dev.frost819.newbv.app.util.orderQualities
@@ -31,6 +32,7 @@ import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.DashVideo
 import dev.frost819.newbv.biliapi.entity.PlayData
 import dev.frost819.newbv.biliapi.entity.video.HeartbeatVideoType
+import dev.frost819.newbv.biliapi.entity.video.VideoDetail
 import dev.frost819.newbv.biliapi.entity.video.VideoPage
 import dev.frost819.newbv.biliapi.repositories.AuthRepository
 import dev.frost819.newbv.biliapi.repositories.CoinRepository
@@ -329,8 +331,9 @@ class PlayerViewModel
         /**
          * 加载视频详情（相关视频、历史进度等）。
          *
-         * 视频列表由详情页在导航前通过 [VideoInfoRepository] 填充。
-         * 若播放器直接打开（无详情页上下文），列表为空，仅加载详情用于相关视频和历史。
+         * 视频列表优先使用详情页在导航前通过 [VideoInfoRepository] 填充的数据；
+         * 若播放器直接打开（无详情页上下文）则由 [ensureVideoList] 以详情兜底填充，
+         * 保证播放器内选集列表可用。
          *
          * 分 P 目标解析（与原版 BV 直进逻辑一致）：
          * - 进入时已指定分 P（cid != 0）→ 严格保留，避免把其它分 P 的进度套到所选分 P；
@@ -369,6 +372,42 @@ class PlayerViewModel
                     authorName = detail?.author?.name ?: state.authorName,
                 )
             }
+
+            // 详情就绪后再兜底播放列表，保证直进播放时方向键上的分集面板可用
+            ensureVideoList(detail = detail?.takeIf { it.aid == aid })
+        }
+
+        /**
+         * 确保当前播放视频存在于播放列表中。
+         *
+         * 从详情页进入时，列表已由详情页在跳转前写入（单视频或所选合集分集），
+         * 此处不得覆盖。直进播放（`showVideoInfo` 关闭时从首页、推荐、搜索等卡片
+         * 直接进入）没有详情页上下文，列表为空，导致方向键上打开的分集面板空白，
+         * 且因找不到当前 cid 无法定位焦点。
+         *
+         * 兜底策略：标题取详情标题，分 P 直接取详情已返回的 pages（无需再等
+         * `updateUgcPages` 额外请求）；详情加载失败时也至少以当前播放状态生成单项，
+         * 保证选集入口始终可用。
+         *
+         * @param detail 属于当前视频的详情，null 表示详情未加载成功
+         */
+        private fun ensureVideoList(detail: VideoDetail?) {
+            val state = _uiState.value
+            if (state.aid <= 0L) return
+            // 列表已包含当前视频（详情页已准备）时保持原样
+            if (videoInfoRepository.videoList.value.any { it.aid == state.aid }) return
+
+            videoInfoRepository.updateVideoList(
+                listOf(
+                    VideoListItem(
+                        aid = state.aid,
+                        cid = state.cid,
+                        title = detail?.title?.takeIf { it.isNotBlank() } ?: state.title,
+                        ugcPages = detail?.pages?.takeIf { it.size > 1 },
+                    ),
+                ),
+            )
+            logger.info { "Seed video list for direct play: aid=${state.aid}, cid=${state.cid}" }
         }
 
         /**
@@ -460,8 +499,17 @@ class PlayerViewModel
             newPlayer.speed = initialSpeed
         }
 
-        /** 释放播放器资源，同步进度到 B 站。 */
+        /**
+         * 释放播放器资源，同步进度到 B 站。
+         *
+         * 同时取消所有**尚未执行**的延时任务（加载、自动连播、回到开头提示、提示栏）。
+         * 本方法除了在页面真正销毁（`onCleared`）时调用，也会在条目被新播放器取代
+         * （墓碑化，经 `PlayerSessionRegistry` 触发）时调用；后者场景下 `viewModelScope` 仍然存活，若不取消，倒计时到点
+         * 会继续换集、加载任务会继续跑，并写入共享的 `VideoInfoRepository`，
+         * 污染正在播放的另一个播放器。
+         */
         fun detachPlayer() {
+            // 先上报进度：它会在 detachedWorkScope 上发起最后一次心跳，不能用下方的取消影响它
             syncProgress(scope = detachedWorkScope, isDetaching = true)
             videoPlayer?.release()
             videoPlayer = null
@@ -469,6 +517,19 @@ class PlayerViewModel
             stopDebugInfoUpdater()
             stopOnlineWatchingPolling()
             clockUpdateJob?.cancel()
+            loadVideoJob?.cancel()
+            playNextCountdownJob?.cancel()
+            backToStartCountdownJob?.cancel()
+            previewTipCountdownJob?.cancel()
+            shortcutTipJob?.cancel()
+            _uiState.update {
+                it.copy(
+                    showSkipToNextEp = false,
+                    showBackToStart = false,
+                    showPreviewTip = false,
+                    shortcutTipText = null,
+                )
+            }
         }
 
         /** 播放/暂停切换。 */
@@ -812,39 +873,6 @@ class PlayerViewModel
             }
 
             loadVideoWithResources()
-        }
-
-        /**
-         * 直进播放器时补种视频列表。
-         *
-         * 播放器有两条进入路径：详情页进入时列表已由详情页写入（含分 P / 分节结构），
-         * 而搜索卡等直进路径没有详情页上下文，列表为空。由于
-         * [PlayerUiState.hasNextEpisode] 与 [PlayerUiState.isMultiEpisode] 都只从
-         * 列表推导，空列表会让「下一集 / 分集」入口与分集列表**同时消失**；
-         * 且 [VideoInfoRepository.updateUgcPages] 是列表遍历，空列表连分 P 请求
-         * 都不会发出，缺陷会自我固化。
-         *
-         * 这里以当前视频为唯一条目补种，分 P 随后由 updateVideoPages 回填。
-         * 列表已含当前视频（详情页路径）时不动它，避免覆盖详情页写入的多节结构。
-         *
-         * 必须在 cid 解析完成后调用：直进路径的 `route.cid` 可能为 0，
-         * 用 0 补种会让 [PlayerUiState.hasNextEpisode] 的分 P 定位失配。
-         */
-        fun seedVideoListIfAbsent() {
-            val state = _uiState.value
-            if (state.aid == 0L) return
-            if (videoInfoRepository.videoList.value.any { it.aid == state.aid }) return
-            videoInfoRepository.updateVideoList(
-                listOf(
-                    VideoListItem(
-                        aid = state.aid,
-                        cid = state.cid,
-                        epid = state.epid,
-                        seasonId = state.seasonId.takeIf { it != 0 },
-                        title = state.title,
-                    ),
-                ),
-            )
         }
 
         /** 发送心跳（进度上报）。 */
@@ -1338,14 +1366,16 @@ class PlayerViewModel
             val audioCandidates = officialCdnCandidates(audioUrls)
 
             // 开启自动选源时对候选测速排序（结果按 host 缓存），否则沿用原有顺序
+            // 测速用的是闭区间 Range，测不出只接受闭区间的节点，所以排序放在测速之后
             videoCdnCandidates =
-                if (Prefs.autoSelectCdn) cdnSelector.rank(videoCandidates) else videoCandidates
+                (if (Prefs.autoSelectCdn) cdnSelector.rank(videoCandidates) else videoCandidates)
+                    .closedRangeOnlyHostsLast()
             audioCdnCandidates =
                 if (Prefs.autoSelectCdn && audioCandidates.isNotEmpty()) {
                     cdnSelector.rank(audioCandidates)
                 } else {
                     audioCandidates
-                }
+                }.closedRangeOnlyHostsLast()
             cdnFallbackIndex = 0
 
             val videoUrl = videoCdnCandidates.firstOrNull() ?: return null

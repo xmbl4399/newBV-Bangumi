@@ -20,8 +20,10 @@ import dev.frost819.newbv.biliapi.entity.DashAudio
 import dev.frost819.newbv.biliapi.entity.DashVideo
 import dev.frost819.newbv.biliapi.entity.PlayData
 import dev.frost819.newbv.biliapi.entity.user.Author
+import dev.frost819.newbv.biliapi.entity.video.Dimension
 import dev.frost819.newbv.biliapi.entity.video.RelatedVideo
 import dev.frost819.newbv.biliapi.entity.video.VideoDetail
+import dev.frost819.newbv.biliapi.entity.video.VideoPage
 import dev.frost819.newbv.biliapi.repositories.AuthRepository
 import dev.frost819.newbv.biliapi.repositories.CoinRepository
 import dev.frost819.newbv.biliapi.repositories.FavoriteRepository
@@ -1046,6 +1048,59 @@ class PlayerViewModelTest {
         }
 
     @Test
+    fun `detachPlayer cancels pending auto play countdown`() =
+        runTest(testDispatcher) {
+            // Given: 播放已结束，「播放首个相关视频」倒计时进行中
+            every { Prefs.actionAfterPlay } returns ActionAfterPlay.PlayRelated
+            every { videoInfoRepository.relatedVideos } returns
+                MutableStateFlow(listOf(relatedVideo(aid = 999L, cid = 888L)))
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } coAnswers {
+                delay(Long.MAX_VALUE)
+                error("unreachable")
+            }
+            setVideoPlayer(mockPlayer)
+            viewModel.checkAndPlayNext()
+            runCurrent()
+            assertThat(viewModel.uiState.value.showSkipToNextEp).isTrue()
+
+            // When: 条目被新播放器取代，残留的 ViewModel 被 detach
+            viewModel.detachPlayer()
+
+            // Then: 倒计时被取消且提示隐藏，过点后不会在死 ViewModel 里切集
+            assertThat(viewModel.uiState.value.showSkipToNextEp).isFalse()
+            advanceTimeBy(PlayerConstants.COUNTDOWN_DURATION_MS + 1_000L)
+            runCurrent()
+
+            assertThat(viewModel.uiState.value.aid).isNotEqualTo(999L)
+            verify(exactly = 0) { mockPlayer.playUrl(any(), any()) }
+        }
+
+    @Test
+    fun `detachPlayer clears remaining tip flags`() =
+        runTest(testDispatcher) {
+            viewModel.init(
+                aid = 1L,
+                cid = 2L,
+                epid = null,
+                title = "t",
+                lastPlayed = 0,
+                fromSeason = false,
+                subType = 0,
+                seasonId = 0,
+                authorName = "",
+            )
+            runCurrent()
+
+            viewModel.detachPlayer()
+            runCurrent()
+
+            val state = viewModel.uiState.value
+            assertThat(state.showBackToStart).isFalse()
+            assertThat(state.showPreviewTip).isFalse()
+            assertThat(state.shortcutTipText).isNull()
+        }
+
+    @Test
     fun `detachPlayer does nothing when player is null`() =
         runTest(testDispatcher) {
             viewModel.detachPlayer()
@@ -1690,10 +1745,16 @@ class PlayerViewModelTest {
 
     // ── loadVideoDetail cid tests ────────────────────────────
 
-    private fun fakeVideoDetail(cid: Long): VideoDetail {
+    private fun fakeVideoDetail(
+        cid: Long,
+        pages: List<VideoPage> = emptyList(),
+    ): VideoDetail {
         val detail = mockk<VideoDetail>()
+        every { detail.aid } returns 10L
         every { detail.cid } returns cid
+        every { detail.title } returns "详情标题"
         every { detail.author } returns Author(mid = 42L, name = "UP", face = "face")
+        every { detail.pages } returns pages
         return detail
     }
 
@@ -1795,6 +1856,100 @@ class PlayerViewModelTest {
             val state = viewModel.uiState.value
             assertThat(state.cid).isEqualTo(111L)
             assertThat(state.lastPlayed).isEqualTo(0)
+            viewModel.viewModelScope.cancel()
+        }
+
+    // ── ensureVideoList (直进播放兜底分集列表) ────────────────
+
+    private val seededVideoList = MutableStateFlow<List<VideoListItem>>(emptyList())
+
+    /** 让 repository 的 videoList 真实可写，便于断言兜底写入结果。 */
+    private fun stubWritableVideoList() {
+        seededVideoList.value = emptyList()
+        every { videoInfoRepository.videoList } returns seededVideoList
+        every { videoInfoRepository.updateVideoList(any()) } answers {
+            seededVideoList.value = firstArg()
+        }
+    }
+
+    @Test
+    fun `loadVideoDetail seeds video list for direct play`() =
+        runTest(testDispatcher) {
+            // 回归：不经过详情页直进播放时列表为空，方向键上的分集面板空白
+            stubWritableVideoList()
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(cid = 111L))
+            initSession(aid = 10, cid = 0L)
+
+            viewModel.loadVideoDetail(aid = 10)
+            runCurrent()
+
+            val list = seededVideoList.value
+            assertThat(list).hasSize(1)
+            assertThat(list[0].aid).isEqualTo(10L)
+            assertThat(list[0].cid).isEqualTo(111L)
+            assertThat(list[0].title).isEqualTo("详情标题")
+            viewModel.viewModelScope.cancel()
+        }
+
+    @Test
+    fun `loadVideoDetail seeds video list with detail pages for multi part video`() =
+        runTest(testDispatcher) {
+            stubWritableVideoList()
+            val pages =
+                listOf(
+                    VideoPage(cid = 111L, index = 1, title = "P1", duration = 60, dimension = Dimension(1920, 1080)),
+                    VideoPage(cid = 222L, index = 2, title = "P2", duration = 60, dimension = Dimension(1920, 1080)),
+                )
+            every { videoInfoRepository.videoDetail } returns
+                MutableStateFlow(fakeVideoDetail(cid = 111L, pages = pages))
+            initSession(aid = 10, cid = 0L)
+
+            viewModel.loadVideoDetail(aid = 10)
+            runCurrent()
+
+            val list = seededVideoList.value
+            assertThat(list).hasSize(1)
+            assertThat(list[0].ugcPages).hasSize(2)
+            viewModel.viewModelScope.cancel()
+        }
+
+    @Test
+    fun `loadVideoDetail keeps existing list prepared by detail page`() =
+        runTest(testDispatcher) {
+            // 详情页已写入的合集/单视频列表不得被兜底覆盖
+            val prepared =
+                listOf(
+                    VideoListItem(aid = 10, cid = 111, title = "合集第一集"),
+                    VideoListItem(aid = 20, cid = 222, title = "合集第二集"),
+                )
+            seededVideoList.value = prepared
+            every { videoInfoRepository.videoList } returns seededVideoList
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(fakeVideoDetail(cid = 111L))
+            initSession(aid = 10, cid = 111L)
+
+            viewModel.loadVideoDetail(aid = 10)
+            runCurrent()
+
+            assertThat(seededVideoList.value).isEqualTo(prepared)
+            coVerify(exactly = 0) { videoInfoRepository.updateVideoList(any()) }
+            viewModel.viewModelScope.cancel()
+        }
+
+    @Test
+    fun `loadVideoDetail seeds video list even when detail load failed`() =
+        runTest(testDispatcher) {
+            // 详情失败时也要有单项兜底，保证选集入口存在
+            stubWritableVideoList()
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(null)
+            initSession(aid = 10, cid = 222L)
+
+            viewModel.loadVideoDetail(aid = 10)
+            runCurrent()
+
+            val list = seededVideoList.value
+            assertThat(list).hasSize(1)
+            assertThat(list[0].cid).isEqualTo(222L)
+            assertThat(list[0].title).isEqualTo("Video")
             viewModel.viewModelScope.cancel()
         }
 }
