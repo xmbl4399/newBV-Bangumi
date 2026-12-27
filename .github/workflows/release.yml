@@ -1,10 +1,15 @@
 name: Release
 
+# 上游的 Release workflow 原本在推送 vX.Y.Z tag 时自动构建发布，且 job 仅在 Frost819/newBV 运行。
+# 本仓库尚未配置签名 secrets（SIGNING_PROPERTIES / SIGN_KEY），为避免打 tag 时误触发一次注定失败
+# 的流水线，这里改为仅手动触发（workflow_dispatch）。在仓库 Secrets 配好上述两项后，如想恢复
+# 打 tag 自动发版，把 on 改为：
+#   push:
+#     tags:
+#       - 'v[0-9]+.[0-9]+.[0-9]+'
+#       - 'v[0-9]+.[0-9]+.[0-9]+.[0-9]+'
 on:
-  push:
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
-      - 'v[0-9]+.[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -13,7 +18,7 @@ jobs:
   build-release:
     name: Build & Publish Release
     runs-on: ubuntu-latest
-    if: github.repository == 'Frost819/newBV'
+    if: github.repository == 'xmbl4399/newBV-Bangumi'
 
     steps:
       - name: Checkout
@@ -58,13 +63,15 @@ jobs:
           echo "$SIGNING_PROPERTIES" | base64 -d > signing.properties
           echo "$SIGN_KEY" | base64 -d > key.jks
 
-      - name: Configure app crash token
+      - name: Configure app crash report
         env:
           CRASH_REPORT_TOKEN: ${{ secrets.CRASH_REPORT_TOKEN }}
+          CRASH_REPORT_ENDPOINT: ${{ vars.CRASH_REPORT_ENDPOINT }}
         run: |
-          if [ -z "$CRASH_REPORT_TOKEN" ]; then
-            echo "::warning::未配置 CRASH_REPORT_TOKEN，崩溃上传将不可用"
+          if [ -z "$CRASH_REPORT_ENDPOINT" ] || [ -z "$CRASH_REPORT_TOKEN" ]; then
+            echo "::warning::未配置 CRASH_REPORT_ENDPOINT / CRASH_REPORT_TOKEN，产物仅保留本地崩溃日志（不上报）"
           else
+            echo "crashReport.endpoint=$CRASH_REPORT_ENDPOINT" >> local.properties
             echo "crashReport.token=$CRASH_REPORT_TOKEN" >> local.properties
           fi
 
@@ -81,20 +88,9 @@ jobs:
           echo "versionCode=$(jq -r '.elements[0].versionCode' "$META")" >> "$GITHUB_ENV"
           echo "versionName=$(jq -r '.elements[0].versionName' "$META")" >> "$GITHUB_ENV"
 
-      # WORKER_ADMIN_TOKEN 为 Worker 管理端 ADMIN_TOKEN；APK 内使用的是 CRASH_REPORT_TOKEN
-      - name: Upload mapping to crash backend
-        env:
-          WORKER_ADMIN_TOKEN: ${{ secrets.WORKER_ADMIN_TOKEN }}
-        run: |
-          MAPPING=app/build/outputs/mapping/release/mapping.txt
-          SIZE=$(stat -c%s "$MAPPING")
-          gzip -9 -c "$MAPPING" > mapping.txt.gz
-          curl -sfS -X POST \
-            "https://crash-log.frost819.site/api/mapping/upload?versionCode=${versionCode}&gzip=1&size=${SIZE}" \
-            -H "Authorization: Bearer ${WORKER_ADMIN_TOKEN}" \
-            -H "Content-Type: application/octet-stream" \
-            --data-binary @mapping.txt.gz
-
+      # 已移除上游的 R8 mapping 上传步骤：它指向 Frost819 的 Cloudflare Worker
+      # （crash-log.frost819.site），上游账号删除后该后端随时可能失效。
+      # 若自建崩溃收集端需要 mapping，请在此处自行添加对应上传步骤。
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
