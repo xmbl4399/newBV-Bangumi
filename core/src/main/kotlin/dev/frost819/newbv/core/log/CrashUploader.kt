@@ -14,7 +14,10 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * 崩溃日志上传器。
  *
- * 将崩溃日志转为结构化 JSON 并上传到 Cloudflare Worker（R2 Storage）。
+ * 将崩溃日志转为结构化 JSON 并上传到配置的收集服务（`POST {endpoint}/api/crash/upload`）。
+ * 端点由构建参数 `crashReport.endpoint` 注入（见 `local.properties.template`）；
+ * 端点或 token 任一为空时不上传，仅保留本地日志。上游 Frost819 的崩溃后端已不可依赖，
+ * 不再硬编码任何第三方域名。
  * 采用双重保障策略：
  * 1. 崩溃时 best-effort 同步上传（应用即将退出，可能失败）
  * 2. 下次启动时检查未上传的 JSON 文件并异步上传
@@ -27,12 +30,14 @@ import java.util.concurrent.atomic.AtomicReference
  * 上传时 logcat 只保留尾部 1 MB，本地 `.log` 仍为完整内容。
  *
  * @param context 应用 Context（用于获取文件目录和包信息）
- * @param authToken Worker 认证 token（为空则不上传）
+ * @param authToken 服务端认证 token（为空则不上传）
+ * @param baseUrl 崩溃收集服务基址，如 `https://crash.example.com`（为空则不上传）
  * @param isEnabled 上传开关提供者，每次上传前读取最新值（绑定用户设置），切换后无需重启即可生效
  */
 class CrashUploader(
     private val context: Context,
     private val authToken: String,
+    private val baseUrl: String = "",
     private val isEnabled: () -> Boolean,
 ) {
     private val logger = Loggers.get("CrashUploader")
@@ -45,7 +50,6 @@ class CrashUploader(
     private fun uploadEnabled(): Boolean = isEnabled()
 
     companion object {
-        private const val WORKER_URL = "https://crash-log.frost819.site"
         private const val UPLOAD_PATH = "/api/crash/upload"
         private const val UPLOAD_TIMEOUT_MS = 5_000
         private const val CRASH_UPLOAD_WAIT_MS = 6_000L
@@ -111,7 +115,7 @@ class CrashUploader(
         throwable: Throwable,
         logcatText: String,
     ) {
-        if (!uploadEnabled() || authToken.isBlank()) return
+        if (!canUpload()) return
 
         val json = buildCrashJson(deviceInfo, thread, throwable, logcatText)
         val jsonFile = saveJsonFile(json)
@@ -161,7 +165,7 @@ class CrashUploader(
      * 逐个上传，成功后删除；失败累计 3 次后删除。
      */
     fun uploadPendingCrashLogs() {
-        if (!uploadEnabled() || authToken.isBlank()) return
+        if (!canUpload()) return
 
         val logDir = File(context.filesDir, CrashHandler.LOG_DIR)
         val jsonFiles =
@@ -233,9 +237,9 @@ class CrashUploader(
     }
 
     /**
-     * 构建 CrashUploader 是否可用（用户开关开启 + token 非空）。
+     * 构建 CrashUploader 是否可用（用户开关开启 + 端点与 token 均非空）。
      */
-    fun canUpload(): Boolean = uploadEnabled() && authToken.isNotBlank()
+    fun canUpload(): Boolean = uploadEnabled() && authToken.isNotBlank() && baseUrl.isNotBlank()
 
     // -----------------------------------------------------------------------
     // JSON 构建
@@ -312,7 +316,7 @@ class CrashUploader(
     // -----------------------------------------------------------------------
 
     /**
-     * 同步上传 JSON 到 Worker。
+     * 同步上传 JSON 到崩溃收集服务。
      *
      * @param json JSON 字符串
      * @return 是否上传成功
@@ -320,7 +324,7 @@ class CrashUploader(
     private fun uploadJson(json: String): Boolean {
         var connection: HttpURLConnection? = null
         return try {
-            val url = URL("$WORKER_URL$UPLOAD_PATH")
+            val url = URL("${baseUrl.trim().trimEnd('/')}$UPLOAD_PATH")
             connection =
                 (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"

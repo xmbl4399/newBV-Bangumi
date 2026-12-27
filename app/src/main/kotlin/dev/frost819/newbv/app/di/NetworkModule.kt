@@ -61,9 +61,10 @@ object NetworkModule {
     /**
      * 提供 [CrashUploader] 单例。
      *
-     * 使用 [BuildConfig.CRASH_REPORT_TOKEN]（从 `local.properties` 的 `crashReport.token` 注入，
-     * 发布构建由 CI 写入）。该 token 对应 Worker 的 `CRASH_REPORT_TOKEN`，只允许上传崩溃日志；
-     * token 为空时上传功能不可用（调用时静默跳过）。
+     * 使用 [BuildConfig.CRASH_REPORT_TOKEN] 与 [BuildConfig.CRASH_REPORT_ENDPOINT]（从 `local.properties`
+     * 的 `crashReport.token` / `crashReport.endpoint` 注入，发布构建可由 CI 写入）。
+     * 端点指向自建的崩溃收集服务（`POST {endpoint}/api/crash/upload`），token 为其认证凭证；
+     * 任一项为空时上传功能不可用（调用时静默跳过，仅保留本地日志）。
      * 开关状态通过 [Prefs.crashReportEnabled] 实时读取，设置页切换后立即生效。
      */
     @Provides
@@ -74,6 +75,7 @@ object NetworkModule {
         CrashUploader(
             context = context,
             authToken = BuildConfig.CRASH_REPORT_TOKEN,
+            baseUrl = BuildConfig.CRASH_REPORT_ENDPOINT,
             isEnabled = { Prefs.crashReportEnabled },
         )
 

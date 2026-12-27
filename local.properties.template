@@ -22,6 +22,8 @@ test.video.cid=1051761130
 # 测试用直播间
 test.live.roomid=21452505
 
-# 崩溃日志上传 token（Cloudflare Worker 的 CRASH_REPORT_TOKEN secret）
-# 只允许上传崩溃日志，不是管理端 ADMIN_TOKEN；为空则上传功能不可用
-crashReport.token=your-app-crash-token
+# 崩溃日志上传（可选，两项都非空才启用；留空则只保留本地日志、不上传）
+# 指向自建的崩溃收集服务，POST {endpoint}/api/crash/upload
+crashReport.endpoint=
+# 服务端认证 token（Bearer）
+crashReport.token=

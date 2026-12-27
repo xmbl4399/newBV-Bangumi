@@ -31,7 +31,12 @@ class CrashUploaderTest {
         logDir.mkdirs()
 
         uploadEnabled = true
-        uploader = CrashUploader(context, authToken = "test-token") { uploadEnabled }
+        uploader =
+            CrashUploader(
+                context,
+                authToken = "test-token",
+                baseUrl = "https://crash.example.test",
+            ) { uploadEnabled }
     }
 
     @After
@@ -48,8 +53,18 @@ class CrashUploaderTest {
     @Test
     fun canUpload_returns_false_when_token_blank() {
         uploadEnabled = true
-        val blankTokenUploader = CrashUploader(context, authToken = "") { uploadEnabled }
+        val blankTokenUploader =
+            CrashUploader(context, authToken = "", baseUrl = "https://crash.example.test") {
+                uploadEnabled
+            }
         assertThat(blankTokenUploader.canUpload()).isFalse()
+    }
+
+    @Test
+    fun canUpload_returns_false_when_endpoint_blank() {
+        uploadEnabled = true
+        val blankEndpointUploader = CrashUploader(context, authToken = "test-token") { uploadEnabled }
+        assertThat(blankEndpointUploader.canUpload()).isFalse()
     }
 
     @Test

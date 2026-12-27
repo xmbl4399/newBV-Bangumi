@@ -56,6 +56,11 @@ android {
             "CRASH_REPORT_TOKEN",
             "\"${localProperties.getProperty("crashReport.token", "")}\"",
         )
+        buildConfigField(
+            "String",
+            "CRASH_REPORT_ENDPOINT",
+            "\"${localProperties.getProperty("crashReport.endpoint", "")}\"",
+        )
     }
 
     buildTypes {
