@@ -34,7 +34,7 @@ data class DynamicItem(
         @SerialName("comment_type")
         val commentType: Int,
         @SerialName("like_icon")
-        val likeIcon: LikeIcon,
+        val likeIcon: LikeIcon? = null,
         @SerialName("rid_str")
         val ridStr: String,
     ) {

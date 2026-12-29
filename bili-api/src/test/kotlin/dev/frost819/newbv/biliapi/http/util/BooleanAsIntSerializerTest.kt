@@ -62,4 +62,17 @@ class BooleanAsIntSerializerTest {
         val obj = json.decodeFromString<TestObject>("""{"flag":true}""")
         assertThat(obj.flag).isTrue()
     }
+
+    @Test
+    fun `deserialize null or unknown values as false`() {
+        assertThat(json.decodeFromString<TestObject>("""{"flag":null}""").flag).isFalse()
+        assertThat(json.decodeFromString<TestObject>("""{"flag":{}}""").flag).isFalse()
+    }
+
+    @Test
+    fun `deserialize numeric string as boolean`() {
+        assertThat(json.decodeFromString<TestObject>("""{"flag":"1"}""").flag).isTrue()
+        assertThat(json.decodeFromString<TestObject>("""{"flag":"0"}""").flag).isFalse()
+        assertThat(json.decodeFromString<TestObject>("""{"flag":"true"}""").flag).isTrue()
+    }
 }

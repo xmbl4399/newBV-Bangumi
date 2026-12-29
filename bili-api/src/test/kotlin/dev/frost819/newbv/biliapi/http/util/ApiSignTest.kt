@@ -264,6 +264,30 @@ class ApiSignTest {
         client.close()
     }
 
+    // ------------------------------------------------------------------
+    // isWbiGetPath
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `isWbiGetPath signs dynamic feed path`() {
+        // B 站 2025 年起对动态关注流强制校验 wts / w_rid
+        assertThat(isWbiGetPath("/x/polymer/web-dynamic/v1/feed/all")).isTrue()
+    }
+
+    @Test
+    fun `isWbiGetPath signs known wbi paths`() {
+        assertThat(isWbiGetPath("/x/space/wbi/acc/info")).isTrue()
+        assertThat(isWbiGetPath("/pgc/player/web/playurl")).isTrue()
+        assertThat(isWbiGetPath("/pgc/player/web/v2/playurl")).isTrue()
+        assertThat(isWbiGetPath("/xlive/web-room/v1/index/getDanmuInfo")).isTrue()
+    }
+
+    @Test
+    fun `isWbiGetPath leaves ordinary paths unsigned`() {
+        assertThat(isWbiGetPath("/x/web-interface/view")).isFalse()
+        assertThat(isWbiGetPath("/x/player/playurl")).isFalse()
+    }
+
     @Test
     fun `getMixinKey produces correct 32-char key from known concatenated keys`() {
         val mixinKey = invokeGetMixinKey("7cd084941338484aae1ad9425b81277e" + "4932caff0ff746eab6f01bf08b70ac45")

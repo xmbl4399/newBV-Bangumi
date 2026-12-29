@@ -104,6 +104,21 @@ private fun getMixinKey(orig: String): String = mixinKeyEncTab.fold("") { s, i -
 private val HttpRequestBuilder.isAppRequest: Boolean
     get() = url.parameters.contains("access_key") || url.host == "app.bilibili.com"
 
+/**
+ * 判断 GET 请求路径是否需要 WBI 签名（wts / w_rid）。
+ *
+ * 除路径本身含 `wbi` 的接口外，B 站还对以下固定路径强制校验 WBI：
+ * - PGC 播放地址（web / web v2）
+ * - 直播弹幕服务器信息
+ * - 动态关注流（`/x/polymer/web-dynamic/v1/feed/all`，2025 年起强制校验）
+ */
+internal fun isWbiGetPath(encodedPath: String): Boolean =
+    encodedPath.contains("wbi") ||
+        encodedPath.contains("/x/polymer/web-dynamic/v1/feed/all") ||
+        encodedPath.contains("/pgc/player/web/playurl") ||
+        encodedPath.contains("/pgc/player/web/v2/playurl") ||
+        encodedPath.contains("/xlive/web-room/v1/index/getDanmuInfo")
+
 fun HttpRequestBuilder.encAppPost() {
     var parameters = (body as FormDataContent).formData
     parameters += Parameters.build { append("appkey", APP_KEY) }
@@ -179,12 +194,7 @@ fun HttpClient.encApiSign() =
 
             when (request.method) {
                 HttpMethod.Get -> {
-                    val isWbiRequest =
-                        request.url.encodedPath.contains("wbi") ||
-                            request.url.encodedPath.contains("/pgc/player/web/playurl") ||
-                            request.url.encodedPath.contains("/pgc/player/web/v2/playurl") ||
-                            request.url.encodedPath.contains("/xlive/web-room/v1/index/getDanmuInfo")
-                    if (isWbiRequest) {
+                    if (isWbiGetPath(request.url.encodedPath)) {
                         println("Enc wbi for get request: ${getUrlWithoutAccessToken(request.url)}")
                         request.encWbi()
                     } else if (request.isAppRequest) {
