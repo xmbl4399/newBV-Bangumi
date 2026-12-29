@@ -29,6 +29,7 @@ import dev.frost819.newbv.player.VideoPlayerOptions
 import dev.frost819.newbv.player.formatBitrateKbps
 import dev.frost819.newbv.player.formatMinSec
 import dev.frost819.newbv.player.isAudioRenderError
+import dev.frost819.newbv.player.isMalformedContainerError
 import dev.frost819.newbv.player.isVideoDecodeError
 import okhttp3.OkHttpClient
 import java.io.ByteArrayInputStream
@@ -74,6 +75,15 @@ class ExoMediaPlayer(
     var streamProtocol: String = "Unknown"
         private set
 
+    // --- 容器解析失败恢复状态（206 错位导致 moof/trun 错乱、Invalid NAL length 等） ---
+
+    /** 最近一次 [playUrl] 传入的地址，容器恢复时用来重建 MediaSource */
+    private var lastVideoUrl: String? = null
+    private var lastAudioUrl: String? = null
+
+    /** 一次播放内的容器恢复阶梯：原地重载 → 换 CDN（交上层）→ 放弃 */
+    private val containerRecovery = ContainerRecoveryPolicy()
+
     // --- BEHIND_LIVE_WINDOW 恢复状态（参考 blbl tryRecoverBehindLiveWindow） ---
 
     private var behindLiveWindowWindowStartAtMs = 0L
@@ -89,7 +99,10 @@ class ExoMediaPlayer(
     private val mediaHttpClient =
         httpClient
             .newBuilder()
+            // 顺序有意义：先由 MediaRangeInterceptor 补 Range / 保留 media3 的 seek Range，
+            // 再由 MediaResponseGuardInterceptor 校验 206 的 Content-Range 起点
             .addInterceptor(MediaRangeInterceptor)
+            .addInterceptor(MediaResponseGuardInterceptor())
             .build()
 
     private val httpDataSourceFactory =
@@ -150,6 +163,9 @@ class ExoMediaPlayer(
         videoUrl: String?,
         audioUrl: String?,
     ) {
+        containerRecovery.reset()
+        lastVideoUrl = videoUrl
+        lastAudioUrl = audioUrl
         streamProtocol = resolveStreamProtocol(videoUrl, audioUrl)
         val videoMediaSource = videoUrl?.let { createMediaSource(it) }
         val audioMediaSource = audioUrl?.let { createMediaSource(it) }
@@ -331,12 +347,63 @@ class ExoMediaPlayer(
             tryRecoverBehindLiveWindow(error)
             return
         }
+        if (retryMalformedContainer(error)) return
         // 解码 / 音轨故障交由上层回退后重试，其余错误进入错误态
         when {
             error.isVideoDecodeError() -> mPlayerEventListener?.onVideoDecodeUnsupported()
             error.isAudioRenderError() -> mPlayerEventListener?.onAudioDecodeUnsupported()
             else -> mPlayerEventListener?.onError(error)
         }
+    }
+
+    /**
+     * 容器解析失败的两级恢复，返回 true 表示已接管这次错误。
+     *
+     * 典型来源是字节范围续传拼不上（`Invalid NAL length` 之类）：断流后 ExoPlayer 会从断点
+     * 续传并保留已解析的 extractor 状态，一旦续传换到了别的节点，后半段字节和前半段对不齐，
+     * extractor 状态已经脏了，只能从干净的 extractor 重新来一遍。
+     *
+     * 阶梯见 [ContainerRecoveryPolicy]：原地重载 → 换 CDN → 放弃。换 CDN 需要上层重新取候选
+     * 地址，因此 `NEXT_CDN` / `GIVE_UP` 都只把错误交回上层：ViewModel 的自动选源会切到下一个
+     * 候选并重播，否则直接进入错误态。
+     *
+     * HLS（直播）不在这里恢复：直播地址会过期、seek 也不适用。
+     */
+    private fun retryMalformedContainer(error: PlaybackException): Boolean {
+        if (!error.isMalformedContainerError()) return false
+        if (streamProtocol == "HLS") return false
+        val player = mPlayer ?: return false
+        val position = player.currentPosition.coerceAtLeast(0L)
+        return when (containerRecovery.next()) {
+            RecoveryStep.RELOAD_SAME_CDN -> reloadAt(player, position)
+            RecoveryStep.NEXT_CDN, RecoveryStep.GIVE_UP -> false
+        }
+    }
+
+    /** 用全新的 extractor 从 [position] 重新开始，保持原来的播放意图。 */
+    private fun reloadAt(
+        player: ExoPlayer,
+        position: Long,
+    ): Boolean {
+        val videoSource = lastVideoUrl?.let { createMediaSource(it) }
+        val audioSource = lastAudioUrl?.let { createMediaSource(it) }
+        val sources = listOfNotNull(videoSource, audioSource)
+        if (sources.isEmpty()) return false
+        val rebuilt =
+            if (sources.size > 1) {
+                @Suppress("SpreadOperator")
+                MergingMediaSource(*sources.toTypedArray())
+            } else {
+                sources.first()
+            }
+        mMediaSource = rebuilt
+        val playWhenReady = player.playWhenReady
+        player.stop()
+        player.setMediaSource(rebuilt)
+        player.prepare()
+        if (position > 0) player.seekTo(position)
+        player.playWhenReady = playWhenReady
+        return true
     }
 
     /**

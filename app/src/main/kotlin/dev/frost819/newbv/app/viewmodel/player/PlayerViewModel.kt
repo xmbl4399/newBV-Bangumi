@@ -50,6 +50,7 @@ import dev.frost819.newbv.player.CdnSelector
 import dev.frost819.newbv.player.VideoPlayerListener
 import dev.frost819.newbv.player.VideoPlayerOptions
 import dev.frost819.newbv.player.impl.exo.ExoPlayerFactory
+import dev.frost819.newbv.player.isMalformedContainerError
 import dev.frost819.newbv.player.isNetworkError
 import dev.frost819.newbv.player.toPlaybackErrorMessage
 import kotlinx.coroutines.CancellationException
@@ -212,7 +213,8 @@ class PlayerViewModel
                     logger.info { "onError: $error" }
                     // 仅网络类错误换 CDN 有意义：解码 / 音频管线错误换源地址不会改善，
                     // 直接进入错误态（音频回退由 onAudioDecodeUnsupported 单独处理）
-                    if (Prefs.autoSelectCdn && error.isNetworkError() && tryNextCdnFallback()) return
+                    val canSwitchCdn = error.isNetworkError() || error.isMalformedContainerError()
+                    if (Prefs.autoSelectCdn && canSwitchCdn && tryNextCdnFallback()) return
                     // 其余错误进入错误态
                     failPlayback(error.toPlaybackErrorMessage())
                 }

@@ -58,6 +58,9 @@ private const val AUDIO_PACKAGE_PREFIX = "androidx.media3.exoplayer.audio."
 /** 异常链最多回溯层数（防异常链成环）。 */
 private const val MAX_CAUSE_DEPTH = 8
 
+/** 字节对齐错位时解码器侧常见的异常信息（见 [isMalformedContainerError]）。 */
+private const val INVALID_NAL_MESSAGE = "Invalid NAL length"
+
 /** 无法归类的播放错误的兜底提示。 */
 private const val FALLBACK_MESSAGE = "播放失败，请稍后重试"
 
@@ -133,6 +136,37 @@ internal fun isNetworkError(
 ): Boolean {
     if (errorCode != null && errorCode in NETWORK_ERROR_CODES) return true
     return throwable?.causeChain()?.any { it is IOException } == true
+}
+
+/**
+ * 是否为容器错位 / 坏帧导致的解析失败（原地重载或换源可能自愈）。
+ *
+ * 典型来源：CDN 忽略 `If-Range` 在同一偏移返回另一份字节，extractor 拼出的 `moof/trun`
+ * 错位，报 `Invalid NAL length`。media3 对此通常报
+ * [PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED]；解码器侧则表现为
+ * [PlaybackException.ERROR_CODE_DECODING_FAILED] 且原因链里带 `Invalid NAL length`。
+ */
+fun Throwable.isMalformedContainerError(): Boolean =
+    isMalformedContainerError(
+        errorCode = (this as? PlaybackException)?.errorCode,
+        throwable = this,
+    )
+
+/**
+ * 是否为容器错位 / 坏帧导致的解析失败（参数化版本，便于单测）。
+ *
+ * @param errorCode media3 错误码；非 [PlaybackException] 时传 `null`
+ * @param throwable 待检查的异常，会连同原因链一起判定
+ */
+internal fun isMalformedContainerError(
+    errorCode: Int?,
+    throwable: Throwable?,
+): Boolean {
+    if (errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED) return true
+    if (errorCode != PlaybackException.ERROR_CODE_DECODING_FAILED) return false
+    return throwable?.causeChain()?.any { cause ->
+        cause.message?.contains(INVALID_NAL_MESSAGE, ignoreCase = true) == true
+    } == true
 }
 
 /**
