@@ -295,6 +295,33 @@ class PrefEnumsTest {
         assertThat(HomeTopNavItem.fromCode(2)).isEqualTo(HomeTopNavItem.Popular)
     }
 
+    @Test
+    fun `HomeTopNavItem display order puts AnimeMovie after Movie`() {
+        assertThat(HomeTopNavItem.entries.map { it.name })
+            .containsExactly(
+                "Dynamics",
+                "Recommend",
+                "Popular",
+                "Calendar",
+                "TvAnime",
+                "JpDrama",
+                "WesternDrama",
+                "ChineseDrama",
+                "KoreanDrama",
+                "Movie",
+                "AnimeMovie",
+            ).inOrder()
+    }
+
+    @Test
+    fun `HomeTopNavItem codes stay stable after reordering`() {
+        // 持久化按 code 而不是 ordinal：移动「其他动画」到末尾不能改变任何已有 code
+        assertThat(HomeTopNavItem.AnimeMovie.code).isEqualTo(4)
+        assertThat(HomeTopNavItem.Movie.code).isEqualTo(9)
+        assertThat(HomeTopNavItem.fromCode(4)).isEqualTo(HomeTopNavItem.AnimeMovie)
+        assertThat(HomeTopNavItem.fromCode(9)).isEqualTo(HomeTopNavItem.Movie)
+    }
+
     // ===== PersonalTopNavItem =====
 
     @Test

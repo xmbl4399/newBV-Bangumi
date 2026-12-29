@@ -41,12 +41,13 @@ import androidx.compose.material3.Scaffold as Material3Scaffold
 /**
  * 首页内容（TopNav + 各分类子页）。
  *
- * 顶部 Tab **顺序固定**为「动态 → 推荐 → 热门 → TV动画 → 其他动画 → 日剧 →
- * 欧美剧 → 华语剧 → 韩剧 → 电影」，不随「默认首页 Tab」设置重排 ——
+ * 顶部 Tab **顺序固定**为「动态 → 推荐 → 热门 → 新番表 → TV动画 → 日剧 →
+ * 欧美剧 → 华语剧 → 韩剧 → 电影 → 其他动画」，不随「默认首页 Tab」设置重排 ——
  * 该设置只决定**首次进入时选中哪一项**，避免用户改一次默认页就把整条分类栏打乱。
  * Tab 切换使用 [AnimatedContent] 横向滑动，菜单键刷新当前 Tab 数据。
  *
- * 后 7 项为 Bangumi 分类（文案与顺序照搬 blbl-Bangumi），
+ * 「TV动画」到「其他动画」为 Bangumi 分类（文案沿用 blbl-Bangumi；
+ * 其中「其他动画」因使用频率低移到「电影」之后），
  * 内容由 [BangumiContent] 承载，各自持有独立的 ViewModel 实例。
  *
  * @param navFocusRequester 顶部 Tab 的焦点请求器（由 MainScreen 传入）。

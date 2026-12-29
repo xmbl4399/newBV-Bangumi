@@ -276,8 +276,10 @@ enum class LeftNaviItem : java.io.Serializable {
  *
  * 通过 [code] 持久化，反序列化时未知 code 回退到 [Dynamics]。
  *
- * code 3~9 为 Bangumi 分类 Tab（顺序照搬 blbl-Bangumi 的首页 tab），
- * 与 bangumi-api 模块的 `BangumiCategory` 一一对应，映射在 app 层 `HomeTabItem.kt`。
+ * code 3~9 为 Bangumi 分类 Tab，与 bangumi-api 模块的 `BangumiCategory` 一一对应，
+ * 映射在 app 层 `HomeTabItem.kt`。展示顺序基本沿用 blbl-Bangumi 的首页 tab，
+ * 仅把使用频率较低的「其他动画」（[AnimeMovie]，code 4）移到最后的「电影」之后；
+ * 持久化按 [code] 而非 ordinal，已有「默认首页 Tab」设置不受顺序调整影响。
  *
  * @property code Tab 标识。
  */
@@ -291,12 +293,14 @@ enum class HomeTopNavItem(
     /** 新番表：按「今日 → 往前回溯」展示 Bangumi 周历，不是 B 站数据。 */
     Calendar(10),
     TvAnime(3),
-    AnimeMovie(4),
     JpDrama(5),
     WesternDrama(6),
     ChineseDrama(7),
     KoreanDrama(8),
     Movie(9),
+
+    /** 其他动画（WEB / OVA / 剧场版）：使用频率低，展示在「电影」之后（code 仍为 4）。 */
+    AnimeMovie(4),
     ;
 
     companion object {

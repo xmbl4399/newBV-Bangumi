@@ -33,8 +33,8 @@ data class HomeTabItem(
 /**
  * 首页 Tab 对应的 Bangumi 浏览分类。
  *
- * 文案与顺序照搬 blbl-Bangumi 的首页 tab
- * （推荐 / 热门 / TV动画 / 其他动画 / 日剧 / 欧美剧 / 华语剧 / 韩剧 / 电影）。
+ * 文案与顺序沿用 blbl-Bangumi 的首页 tab（推荐 / 热门 / TV动画 / 日剧 / 欧美剧 / 华语剧 / 韩剧 / 电影），
+ * 仅把低频的「其他动画」移到最后的「电影」之后。
  * B 站原生的动态 / 推荐 / 热门三个 Tab 不属于 Bangumi 数据，
  * 因此映射为 null，由 `HomeContent` 交给各自的 Screen 处理。
  */
