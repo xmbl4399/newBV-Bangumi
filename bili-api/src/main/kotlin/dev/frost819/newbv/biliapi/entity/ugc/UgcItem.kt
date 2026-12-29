@@ -13,7 +13,7 @@ data class UgcItem(
     val cover: String,
     val author: String,
     val authorMid: Long?,
-    val play: Int,
+    val play: Long,
     val danmaku: Int,
     val duration: Int,
     val idx: Int = -1,
@@ -31,11 +31,11 @@ data class UgcItem(
                     with(rcmdItem.coverLeftText1) {
                         runCatching {
                             if (this!!.endsWith("万")) {
-                                (this.substring(0, this.length - 1).toDouble() * 10000).toInt()
+                                (this.substring(0, this.length - 1).toDouble() * 10000).toLong()
                             } else {
-                                this.toInt()
+                                this.toLong()
                             }
-                        }.getOrDefault(-1)
+                        }.getOrDefault(-1L)
                     },
                 danmaku =
                     with(rcmdItem.coverLeftText2) {
@@ -63,7 +63,7 @@ data class UgcItem(
                 cover = rcmdItem.pic,
                 author = rcmdItem.owner?.name ?: "",
                 authorMid = rcmdItem.owner?.mid,
-                play = rcmdItem.stat?.view ?: -1,
+                play = rcmdItem.stat?.view ?: -1L,
                 danmaku = rcmdItem.stat?.danmaku ?: -1,
                 duration = rcmdItem.duration,
                 pubTime = rcmdItem.pubdate.smartDate,
@@ -85,7 +85,7 @@ data class UgcItem(
         fun fromSmallCoverV5(card: bilibili.app.card.v1.SmallCoverV5): UgcItem {
             // 格式："n.n万观看 · n天前"
             val playAndPubTime = card.rightDesc2.split(" · ")
-            val play = playAndPubTime.getOrNull(0)?.let { convertPlayStringToInt(it) } ?: -1
+            val play = playAndPubTime.getOrNull(0)?.let { convertPlayStringToLong(it) } ?: -1L
             val pubTime = playAndPubTime.getOrNull(1)
 
             return UgcItem(
@@ -111,7 +111,7 @@ data class UgcItem(
                 author = item.name,
                 authorMid = null,
                 cover = item.cover,
-                play = item.play ?: -1,
+                play = item.play ?: -1L,
                 danmaku = item.danmaku ?: -1,
                 pubTime = item.pubDate.smartDate,
             )
@@ -131,7 +131,7 @@ data class UgcItem(
     }
 }
 
-private fun convertPlayStringToInt(text: String): Int {
+private fun convertPlayStringToLong(text: String): Long {
     if (text.isBlank()) return -1
 
     val value = text.replace("观看", "").trim()
@@ -140,16 +140,16 @@ private fun convertPlayStringToInt(text: String): Int {
         when {
             value.endsWith("万") -> {
                 val num = value.removeSuffix("万").toDouble()
-                (num * 10_000).toLong().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                (num * 10_000).toLong()
             }
 
             value.endsWith("亿") -> {
                 val num = value.removeSuffix("亿").toDouble()
-                (num * 100_000_000).toLong().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                (num * 100_000_000).toLong()
             }
 
             else -> {
-                value.toLong().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                value.toLong()
             }
         }
     } catch (e: Exception) {

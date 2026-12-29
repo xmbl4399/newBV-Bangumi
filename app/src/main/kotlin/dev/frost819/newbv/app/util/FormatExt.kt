@@ -29,6 +29,21 @@ fun Int?.toWanString(): String =
         }.orEmpty()
 
 /**
+ * [toWanString] 的 Long 重载，用于播放量等可能超过 Int 上限的计数。
+ */
+fun Long?.toWanString(): String =
+    this
+        ?.let {
+            if (it < 0L) {
+                ""
+            } else if (it < 10_000L) {
+                it.toString()
+            } else {
+                "${(it / 1000) / 10f}万"
+            }
+        }.orEmpty()
+
+/**
  * 将毫秒时长格式化为 "HH:MM:SS" 或 "MM:SS" 字符串。
  *
  * 小时为 0 时省略小时部分。

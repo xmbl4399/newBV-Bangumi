@@ -235,7 +235,7 @@ data class VideoOwner(
 @Serializable
 data class VideoStat(
     val aid: Long = 0,
-    // 个别视频（如凡人修仙传）播放量超过int最大值，使用long保存并通过int透出，避免大范围改动
+    // 播放量可能超过 Int 上限（如凡人修仙传），统一用 Long 保存与透出
     @SerialName("view")
     private val _view: Long = 0,
     val danmaku: Int = 0,
@@ -253,8 +253,8 @@ data class VideoStat(
     @SerialName("argue_msg")
     val argueMsg: String = "",
 ) {
-    val view: Int
-        get() = if (_view > Int.MAX_VALUE) Int.MIN_VALUE else _view.toInt()
+    val view: Long
+        get() = _view
 }
 
 /**

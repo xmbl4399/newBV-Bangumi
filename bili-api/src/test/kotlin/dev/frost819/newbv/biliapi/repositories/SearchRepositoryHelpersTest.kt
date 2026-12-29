@@ -719,7 +719,7 @@ class SearchRepositoryHelpersTest {
     private fun fakeSearchVideoResult(
         duration: String = "5:00",
         pic: String = "//pic.example.com/1.jpg",
-        play: Int? = 1000,
+        play: Long? = 1000L,
     ) = SearchVideoResult(
         type = "video",
         id = 100L,
@@ -762,7 +762,7 @@ class SearchRepositoryHelpersTest {
         isIntervene = 0,
     )
 
-    private fun fakeSearchResultDataWithVideos(play: Int? = 1000): SearchResultData {
+    private fun fakeSearchResultDataWithVideos(play: Long? = 1000L): SearchResultData {
         val videoJson =
             kotlinx.serialization.json.Json.encodeToString(
                 SearchVideoResult.serializer(),

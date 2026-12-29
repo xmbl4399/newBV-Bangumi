@@ -63,7 +63,7 @@ data class SpaceVideo(
     val cover: String,
     val author: String,
     val duration: Int,
-    val play: Int,
+    val play: Long,
     val danmaku: Int,
     val pubTime: String?,
     val playbackPosition: Int = 0,

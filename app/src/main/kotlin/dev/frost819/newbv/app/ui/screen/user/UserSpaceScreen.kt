@@ -157,7 +157,7 @@ private fun UserSpaceScreen(
                         bvid = video.bvid,
                         title = video.title,
                         cover = video.cover,
-                        playString = video.play.takeIf { it != -1 }.toWanString(),
+                        playString = video.play.takeIf { it != -1L }.toWanString(),
                         danmakuString = video.danmaku.takeIf { it != -1 }.toWanString(),
                         timeString = durationMs.formatHourMinSec(),
                         upName = video.author,

@@ -390,7 +390,7 @@ data class SearchTypeResult(
         val author: String,
         val mid: Long,
         val duration: Int,
-        val play: Int,
+        val play: Long,
         val danmaku: Int,
         val pubTime: String? = null,
     ) : SearchTypeResultItem {
@@ -404,7 +404,7 @@ data class SearchTypeResult(
                     author = video.author,
                     mid = video.mid,
                     duration = video.duration.convertStringTimeToSeconds(),
-                    play = video.play ?: 0,
+                    play = video.play ?: 0L,
                     danmaku = video.danmaku,
                     pubTime = video.pubDate.smartDate,
                 )

@@ -106,7 +106,7 @@ fun DynamicsScreen(
                         epid = item.epid,
                         title = item.title,
                         cover = item.cover,
-                        playString = item.play.takeIf { it != -1 }.toWanString(),
+                        playString = item.play.takeIf { it != -1L }.toWanString(),
                         danmakuString = item.danmaku.takeIf { it != -1 }.toWanString(),
                         timeString = (item.duration * 1000L).formatHourMinSec(),
                         upName = item.author,

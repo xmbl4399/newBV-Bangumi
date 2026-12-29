@@ -65,7 +65,7 @@ data class DynamicVideo(
     val author: String,
     val authorMid: Long,
     val duration: Int,
-    val play: Int,
+    val play: Long,
     val danmaku: Int,
     val pubTime: String? = null,
 ) {
@@ -87,7 +87,7 @@ data class DynamicVideo(
                 authorMid = author.mid,
                 duration = archive.durationText.convertStringTimeToSeconds(),
                 play = convertStringPlayCountToNumberPlayCount(archive.stat.play),
-                danmaku = convertStringPlayCountToNumberPlayCount(archive.stat.danmaku),
+                danmaku = convertStringPlayCountToNumberPlayCount(archive.stat.danmaku).toInt(),
                 pubTime = author.pubTime,
             )
         }
@@ -118,7 +118,7 @@ data class DynamicVideo(
                         authorMid = author.author.mid,
                         duration = archive.coverLeftText1.convertStringTimeToSeconds(),
                         play = convertStringPlayCountToNumberPlayCount(archive.coverLeftText2),
-                        danmaku = convertStringPlayCountToNumberPlayCount(archive.coverLeftText3),
+                        danmaku = convertStringPlayCountToNumberPlayCount(archive.coverLeftText3).toInt(),
                         pubTime = author.ptimeLabelText.substringBefore(" "),
                     )
                 }
@@ -137,7 +137,7 @@ data class DynamicVideo(
                         authorMid = author.author.mid,
                         duration = pgc.coverLeftText1.convertStringTimeToSeconds(),
                         play = convertStringPlayCountToNumberPlayCount(pgc.coverLeftText2),
-                        danmaku = convertStringPlayCountToNumberPlayCount(pgc.coverLeftText3),
+                        danmaku = convertStringPlayCountToNumberPlayCount(pgc.coverLeftText3).toInt(),
                         pubTime = author.ptimeLabelText.substringBefore(" "),
                     )
                 }
@@ -149,7 +149,7 @@ data class DynamicVideo(
 }
 
 // web 接口获取到的是“xx万”，而 grpc 接口获取到的是“xx.x万播放”
-private fun convertStringPlayCountToNumberPlayCount(play: String): Int {
+private fun convertStringPlayCountToNumberPlayCount(play: String): Long {
     if (play.startsWith("-")) return 0
     runCatching {
         val number =
@@ -159,7 +159,7 @@ private fun convertStringPlayCountToNumberPlayCount(play: String): Int {
                 .replace("播放", "")
                 .substringBefore("万")
                 .toFloat()
-        return (if (play.contains("万")) number * 10000 else number).toInt()
+        return (if (play.contains("万")) number * 10000 else number).toLong()
     }.onFailure {
         println("convert play count [$play] failed: ${it.stackTraceToString()}")
     }

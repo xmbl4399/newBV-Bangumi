@@ -34,6 +34,16 @@ class FormatExtTest {
     }
 
     @Test
+    fun `toWanString Long overload keeps values above Int MAX_VALUE`() {
+        assertThat((null as Long?).toWanString()).isEmpty()
+        assertThat((-1L).toWanString()).isEmpty()
+        assertThat(9999L.toWanString()).isEqualTo("9999")
+        assertThat(10000L.toWanString()).isEqualTo("1.0万")
+        // 21 亿+ 播放量：不能溢出或截断
+        assertThat(2_500_000_000L.toWanString()).isEqualTo("250000.0万")
+    }
+
+    @Test
     fun `formatHourMinSec with zero milliseconds`() {
         assertThat(0L.formatHourMinSec()).isEqualTo("00:00")
     }

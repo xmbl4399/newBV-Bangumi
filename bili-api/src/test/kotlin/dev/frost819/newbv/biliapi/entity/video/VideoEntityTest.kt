@@ -121,12 +121,12 @@ class VideoEntityTest {
     }
 
     @Test
-    fun `Stat fromVideoStat clamps view exceeding Int MAX_VALUE`() {
+    fun `Stat fromVideoStat keeps view exceeding Int MAX_VALUE`() {
         val videoStat = VideoStat(aid = 1L, _view = Int.MAX_VALUE.toLong() + 1)
 
         val stat = VideoDetail.Stat.fromVideoStat(videoStat)
 
-        assertThat(stat.view).isEqualTo(Int.MIN_VALUE)
+        assertThat(stat.view).isEqualTo(Int.MAX_VALUE.toLong() + 1)
     }
 
     // ------------------------------------------------------------------

@@ -18,7 +18,7 @@ data class RelatedVideo(
     val author: Author?,
     val jumpToSeason: Boolean,
     val epid: Int?,
-    val view: Int,
+    val view: Long,
     val danmaku: Int,
     val pubdate: Long = 0L,
 ) {
