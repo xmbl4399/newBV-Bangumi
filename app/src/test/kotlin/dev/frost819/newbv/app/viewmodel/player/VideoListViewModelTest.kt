@@ -376,4 +376,16 @@ class VideoListViewModelTest {
 
             assertThat(viewModel.videoListState.value.videoList).isEmpty()
         }
+
+    @Test
+    fun `videoListTitle syncs from repository`() =
+        runTest(testDispatcher) {
+            videoInfoRepository.updateVideoList(sampleVideoList, "24分钟合集")
+            advanceUntilIdle()
+            assertThat(viewModel.videoListState.value.videoListTitle).isEqualTo("24分钟合集")
+
+            videoInfoRepository.updateVideoList(sampleVideoList)
+            advanceUntilIdle()
+            assertThat(viewModel.videoListState.value.videoListTitle).isNull()
+        }
 }

@@ -57,6 +57,7 @@ import dev.frost819.newbv.core.theme.BVTheme
  * @param show 是否显示
  * @param currentCid 当前播放视频的 CID
  * @param videoList 视频列表
+ * @param title 列表标题（UGC 合集名 / 番剧名），非空时显示在面板顶部
  * @param onPlayNewVideo 点击播放新视频回调
  */
 @Composable
@@ -65,6 +66,7 @@ fun VideoListController(
     show: Boolean,
     currentCid: Long,
     videoList: List<VideoListItem>,
+    title: String? = null,
     onPlayNewVideo: (VideoListItem) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -81,7 +83,9 @@ fun VideoListController(
                 }
 
             if (currentIndex != -1) {
-                listState.animateScrollToItem(currentIndex)
+                // 列表顶部有合集标题占 1 项，滚动下标需相应后移
+                val headerCount = if (title.isNullOrBlank()) 0 else 1
+                listState.animateScrollToItem(currentIndex + headerCount)
 
                 val isChild =
                     videoList
@@ -122,6 +126,18 @@ fun VideoListController(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(vertical = 60.dp),
                 ) {
+                    if (!title.isNullOrBlank()) {
+                        item(key = "video_list_title") {
+                            Text(
+                                text = title,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                color = Color.White.copy(alpha = 0.85f),
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                     items(
                         items = videoList,
                         key = { it.cid },
@@ -343,6 +359,7 @@ private fun VideoListControllerPreview() {
             show = true,
             currentCid = 201L,
             videoList = sampleList,
+            title = "24分钟合集",
             onPlayNewVideo = {},
         )
     }

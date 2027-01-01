@@ -9,6 +9,7 @@ import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.biliapi.entity.ApiType
 import dev.frost819.newbv.biliapi.entity.FavoriteFolderMetadata
 import dev.frost819.newbv.biliapi.entity.video.VideoDetail
+import dev.frost819.newbv.biliapi.entity.video.season.findSectionIndexByAid
 import dev.frost819.newbv.biliapi.repositories.CoinRepository
 import dev.frost819.newbv.biliapi.repositories.FavoriteRepository
 import dev.frost819.newbv.biliapi.repositories.LikeRepository
@@ -161,17 +162,41 @@ class VideoDetailViewModel
         /**
          * 更新播放列表（UGC 合集分集）。
          *
-         * 从详情页 UGC 合集跳转播放器前调用，将合集内所有视频作为播放列表。
+         * 从详情页 UGC 合集跳转播放器前调用，将合集内所有视频作为播放列表，
+         * 并把合集名一并写入（播放器分集面板顶部展示）。
          *
          * @param sectionIndex 合集分集索引
          */
         fun updateVideoList(sectionIndex: Int) {
             val detail = _uiState.value.detail ?: return
+            val season = detail.ugcSeason ?: return
+            val section = season.sections.getOrNull(sectionIndex) ?: return
             val partVideoList =
-                detail.ugcSeason?.sections?.getOrNull(sectionIndex)?.episodes?.map {
+                section.episodes.map {
                     VideoListItem(aid = it.aid, cid = it.cid, title = it.title)
-                } ?: return
-            videoInfoRepository.updateVideoList(partVideoList)
+                }
+            videoInfoRepository.updateVideoList(
+                partVideoList,
+                season.title.ifBlank { section.title },
+            )
+        }
+
+        /**
+         * 为详情页「播放」按钮准备播放列表。
+         *
+         * 当前视频属于 UGC 合集的某个分段时，用整段合集分集作为播放列表（带合集标题），
+         * 否则退化为只包含当前视频的单条列表。
+         *
+         * @param playCid 要播放的 cid（通常为上次播放记录对应的分 P）
+         */
+        fun updateVideoListForPlay(playCid: Long) {
+            val detail = _uiState.value.detail ?: return
+            val sectionIndex = detail.ugcSeason?.findSectionIndexByAid(detail.aid) ?: -1
+            if (sectionIndex >= 0) {
+                updateVideoList(sectionIndex)
+            } else {
+                updateVideoList(detail.aid, playCid, detail.title)
+            }
         }
 
         /**

@@ -55,7 +55,7 @@ class SeasonDetailViewModelTest {
         videoInfoRepository = mockk()
         sharedState = MutableStateFlow(null)
         every { videoInfoRepository.videoSharedState } returns sharedState
-        every { videoInfoRepository.updateVideoList(any()) } just Runs
+        every { videoInfoRepository.updateVideoList(any(), any()) } just Runs
     }
 
     @AfterEach
@@ -538,10 +538,12 @@ class SeasonDetailViewModelTest {
             advanceUntilIdle()
 
             val slot = slot<List<VideoListItem>>()
-            verify { videoInfoRepository.updateVideoList(capture(slot)) }
+            val titleSlot = slot<String>()
+            verify { videoInfoRepository.updateVideoList(capture(slot), capture(titleSlot)) }
             assertThat(slot.captured).hasSize(2)
             assertThat(slot.captured[1].cid).isEqualTo(20002L)
             assertThat(slot.captured[1].epid).isEqualTo(1002)
             assertThat(slot.captured[1].seasonId).isEqualTo(100)
+            assertThat(titleSlot.captured).isEqualTo(detail.title)
         }
 }

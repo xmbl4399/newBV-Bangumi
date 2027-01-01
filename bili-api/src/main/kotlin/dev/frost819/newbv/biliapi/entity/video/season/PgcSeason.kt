@@ -28,6 +28,14 @@ data class UgcSeason(
 }
 
 /**
+ * 查找包含视频 [aid] 的分段在 [UgcSeason.sections] 中的下标；不属于该合集时返回 -1。
+ *
+ * UGC 合集的每一集都是独立稿件（各自 aid 不同），用它按当前播放的 aid 定位所在分段。
+ */
+fun UgcSeason.findSectionIndexByAid(aid: Long): Int =
+    sections.indexOfFirst { section -> section.episodes.any { it.aid == aid } }
+
+/**
  * 剧集信息
  *
  * @param seasonId 剧集id

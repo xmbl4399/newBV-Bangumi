@@ -34,6 +34,7 @@ import dev.frost819.newbv.biliapi.entity.PlayData
 import dev.frost819.newbv.biliapi.entity.video.HeartbeatVideoType
 import dev.frost819.newbv.biliapi.entity.video.VideoDetail
 import dev.frost819.newbv.biliapi.entity.video.VideoPage
+import dev.frost819.newbv.biliapi.entity.video.season.findSectionIndexByAid
 import dev.frost819.newbv.biliapi.repositories.AuthRepository
 import dev.frost819.newbv.biliapi.repositories.CoinRepository
 import dev.frost819.newbv.biliapi.repositories.FavoriteRepository
@@ -396,8 +397,12 @@ class PlayerViewModel
         private fun ensureVideoList(detail: VideoDetail?) {
             val state = _uiState.value
             if (state.aid <= 0L) return
-            // 列表已包含当前视频（详情页已准备）时保持原样
+            // 列表已包含当前视频（详情页准备）时保持原样
             if (videoInfoRepository.videoList.value.any { it.aid == state.aid }) return
+
+            // UGC 合集：详情带 ugcSeason 且当前视频属于其中某个分段时，用整段合集分集作为播放列表，
+            // 让历史 / 收藏 / 搜索 / 直接播放等没有经过合集入口的路径也能看到整个合集与「下一集」
+            if (applyUgcSeasonVideoList(detail, state.aid)) return
 
             videoInfoRepository.updateVideoList(
                 listOf(
@@ -410,6 +415,29 @@ class PlayerViewModel
                 ),
             )
             logger.info { "Seed video list for direct play: aid=${state.aid}, cid=${state.cid}" }
+        }
+
+        /**
+         * 详情带 UGC 合集且视频 [aid] 属于其中某个分段时，把整段合集分集写入播放列表
+         * （并带上合集标题）。返回 true 表示已按合集设置列表。
+         */
+        private fun applyUgcSeasonVideoList(
+            detail: VideoDetail?,
+            aid: Long,
+        ): Boolean {
+            val season = detail?.ugcSeason ?: return false
+            val sectionIndex = season.findSectionIndexByAid(aid)
+            val section = season.sections.getOrNull(sectionIndex) ?: return false
+            if (section.episodes.isEmpty()) return false
+            val items =
+                section.episodes.map {
+                    VideoListItem(aid = it.aid, cid = it.cid, title = it.title)
+                }
+            videoInfoRepository.updateVideoList(items, season.title.ifBlank { section.title })
+            logger.info {
+                "Seed video list from UGC season '${season.title}': aid=$aid, episodes=${items.size}"
+            }
+            return true
         }
 
         /**
@@ -867,6 +895,11 @@ class PlayerViewModel
                             authorMid = detail?.author?.mid ?: state.authorMid,
                             authorName = detail?.author?.name ?: state.authorName,
                         )
+                    }
+                    // 切到的视频属于 UGC 合集、且原列表没有它（已被单条兜底覆盖）时，
+                    // 用整段合集分集替换，避免从相关视频等入口切进合集视频后丢合集列表
+                    if (shouldUpdateList && _uiState.value.aid == newVideo.aid) {
+                        applyUgcSeasonVideoList(detail, newVideo.aid)
                     }
                 }
             }

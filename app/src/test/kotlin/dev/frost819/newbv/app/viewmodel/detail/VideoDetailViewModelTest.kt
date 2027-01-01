@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import dev.frost819.newbv.app.data.VideoInfoRepository
+import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.biliapi.entity.FavoriteFolderMetadata
 import dev.frost819.newbv.biliapi.entity.user.Author
 import dev.frost819.newbv.biliapi.entity.video.Dimension
@@ -26,6 +27,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
+import io.mockk.slot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -585,7 +587,9 @@ class VideoDetailViewModelTest {
             viewModel.updateVideoList(sectionIndex = 0)
             advanceUntilIdle()
 
-            coVerify { videoInfoRepository.updateVideoList(any()) }
+            val titleSlot = slot<String>()
+            coVerify { videoInfoRepository.updateVideoList(any(), capture(titleSlot)) }
+            assertThat(titleSlot.captured).isEqualTo(ugcSeason.title)
         }
 
     @Test
@@ -600,6 +604,82 @@ class VideoDetailViewModelTest {
             advanceUntilIdle()
 
             coVerify(exactly = 0) { videoInfoRepository.updateVideoList(any()) }
+        }
+
+    @Test
+    fun `updateVideoListForPlay uses ugc season episodes when current video belongs to it`() =
+        runTest(testDispatcher) {
+            val season =
+                UgcSeason(
+                    id = 5011426,
+                    title = "24分钟合集",
+                    cover = "",
+                    sections =
+                        listOf(
+                            Section(
+                                id = 1,
+                                title = "正片",
+                                episodes =
+                                    listOf(
+                                        Episode(
+                                            id = 1,
+                                            aid = 1L,
+                                            bvid = "BV1",
+                                            cid = 101L,
+                                            title = "第十六话",
+                                            longTitle = "第十六话",
+                                            cover = "",
+                                            duration = 900,
+                                            dimension = Dimension(1920, 1080),
+                                        ),
+                                        Episode(
+                                            id = 2,
+                                            aid = 2L,
+                                            bvid = "BV2",
+                                            cid = 202L,
+                                            title = "第十七话",
+                                            longTitle = "第十七话",
+                                            cover = "",
+                                            duration = 900,
+                                            dimension = Dimension(1920, 1080),
+                                        ),
+                                    ),
+                            ),
+                        ),
+                )
+            val detail = fakeVideoDetail(aid = 1L).copy(ugcSeason = season)
+            coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } returns detail
+
+            viewModel = createViewModel()
+            advanceUntilIdle()
+
+            viewModel.updateVideoListForPlay(playCid = 100L)
+            advanceUntilIdle()
+
+            val itemsSlot = slot<List<VideoListItem>>()
+            val titleSlot = slot<String>()
+            coVerify { videoInfoRepository.updateVideoList(capture(itemsSlot), capture(titleSlot)) }
+            assertThat(itemsSlot.captured.map { it.aid }).containsExactly(1L, 2L).inOrder()
+            assertThat(itemsSlot.captured.map { it.title }).containsExactly("第十六话", "第十七话").inOrder()
+            assertThat(titleSlot.captured).isEqualTo("24分钟合集")
+        }
+
+    @Test
+    fun `updateVideoListForPlay falls back to single item when no ugc season`() =
+        runTest(testDispatcher) {
+            coEvery { videoDetailRepository.getVideoDetail(any(), any(), any()) } returns fakeVideoDetail(aid = 1L)
+
+            viewModel = createViewModel()
+            advanceUntilIdle()
+
+            viewModel.updateVideoListForPlay(playCid = 100L)
+            advanceUntilIdle()
+
+            val itemsSlot = slot<List<VideoListItem>>()
+            coVerify { videoInfoRepository.updateVideoList(capture(itemsSlot)) }
+            assertThat(itemsSlot.captured).hasSize(1)
+            assertThat(itemsSlot.captured[0].aid).isEqualTo(1L)
+            assertThat(itemsSlot.captured[0].cid).isEqualTo(100L)
         }
 
     @Test

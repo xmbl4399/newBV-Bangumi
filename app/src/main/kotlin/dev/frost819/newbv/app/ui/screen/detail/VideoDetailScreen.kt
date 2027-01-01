@@ -273,7 +273,7 @@ private fun VideoDetailContent(
             },
             onPlayVideo = {
                 val playCid = lastPlayedCid.takeIf { it != 0L } ?: detail.cid
-                viewModel.updateVideoList(detail.aid, playCid, detail.title)
+                viewModel.updateVideoListForPlay(playCid)
                 navController.navigateToVideoPlayer(
                     VideoPlayerRoute(
                         aid = detail.aid,

@@ -146,6 +146,20 @@ class VideoInfoRepositoryTest {
             }
         }
 
+    @Test
+    fun `updateVideoList with title propagates title and clears it on plain update`() =
+        runTest(testDispatcher) {
+            val items = listOf(VideoListItem(aid = 1, cid = 10, title = "第一话"))
+
+            repository.updateVideoList(items, "24分钟合集")
+            advanceUntilIdle()
+            assertThat(repository.videoListTitle.value).isEqualTo("24分钟合集")
+
+            repository.updateVideoList(items)
+            advanceUntilIdle()
+            assertThat(repository.videoListTitle.value).isNull()
+        }
+
     // ── updateVideoDetail ────────────────────────────────────────────
 
     @Test

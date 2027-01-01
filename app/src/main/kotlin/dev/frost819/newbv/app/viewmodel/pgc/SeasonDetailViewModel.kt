@@ -333,7 +333,7 @@ class SeasonDetailViewModel
                                 title = ep.title,
                             )
                         }
-                videoInfoRepository.updateVideoList(episodeList)
+                videoInfoRepository.updateVideoList(episodeList, detail.title)
             }
 
             viewModelScope.launch {

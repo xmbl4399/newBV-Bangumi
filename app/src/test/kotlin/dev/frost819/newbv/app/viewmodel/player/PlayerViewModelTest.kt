@@ -24,6 +24,9 @@ import dev.frost819.newbv.biliapi.entity.video.Dimension
 import dev.frost819.newbv.biliapi.entity.video.RelatedVideo
 import dev.frost819.newbv.biliapi.entity.video.VideoDetail
 import dev.frost819.newbv.biliapi.entity.video.VideoPage
+import dev.frost819.newbv.biliapi.entity.video.season.Episode
+import dev.frost819.newbv.biliapi.entity.video.season.Section
+import dev.frost819.newbv.biliapi.entity.video.season.UgcSeason
 import dev.frost819.newbv.biliapi.repositories.AuthRepository
 import dev.frost819.newbv.biliapi.repositories.CoinRepository
 import dev.frost819.newbv.biliapi.repositories.FavoriteRepository
@@ -396,6 +399,7 @@ class PlayerViewModelTest {
             val detail = mockk<VideoDetail>()
             every { detail.aid } returns 10L
             every { detail.author } returns Author(mid = 777L, name = "详情UP", face = "")
+            every { detail.ugcSeason } returns null
             every { videoInfoRepository.videoDetail } returns MutableStateFlow(detail)
 
             viewModel.playNewVideo(
@@ -1748,6 +1752,7 @@ class PlayerViewModelTest {
     private fun fakeVideoDetail(
         cid: Long,
         pages: List<VideoPage> = emptyList(),
+        ugcSeason: UgcSeason? = null,
     ): VideoDetail {
         val detail = mockk<VideoDetail>()
         every { detail.aid } returns 10L
@@ -1755,6 +1760,7 @@ class PlayerViewModelTest {
         every { detail.title } returns "详情标题"
         every { detail.author } returns Author(mid = 42L, name = "UP", face = "face")
         every { detail.pages } returns pages
+        every { detail.ugcSeason } returns ugcSeason
         return detail
     }
 
@@ -1862,13 +1868,21 @@ class PlayerViewModelTest {
     // ── ensureVideoList (直进播放兜底分集列表) ────────────────
 
     private val seededVideoList = MutableStateFlow<List<VideoListItem>>(emptyList())
+    private val seededVideoListTitle = MutableStateFlow<String?>(null)
 
     /** 让 repository 的 videoList 真实可写，便于断言兜底写入结果。 */
     private fun stubWritableVideoList() {
         seededVideoList.value = emptyList()
+        seededVideoListTitle.value = null
         every { videoInfoRepository.videoList } returns seededVideoList
+        every { videoInfoRepository.videoListTitle } returns seededVideoListTitle
         every { videoInfoRepository.updateVideoList(any()) } answers {
             seededVideoList.value = firstArg()
+            seededVideoListTitle.value = null
+        }
+        every { videoInfoRepository.updateVideoList(any(), any()) } answers {
+            seededVideoList.value = firstArg()
+            seededVideoListTitle.value = secondArg()
         }
     }
 
@@ -1952,4 +1966,103 @@ class PlayerViewModelTest {
             assertThat(list[0].title).isEqualTo("Video")
             viewModel.viewModelScope.cancel()
         }
+
+    @Test
+    fun `loadVideoDetail seeds video list from ugc season when current video belongs to it`() =
+        runTest(testDispatcher) {
+            stubWritableVideoList()
+            val season =
+                UgcSeason(
+                    id = 5011426,
+                    title = "24分钟合集",
+                    cover = "",
+                    sections = listOf(seasonSection("正片", 10L to "第一话", 20L to "第二话")),
+                )
+            every { videoInfoRepository.videoDetail } returns
+                MutableStateFlow(fakeVideoDetail(cid = 111L, ugcSeason = season))
+            initSession(aid = 10, cid = 0L)
+
+            viewModel.loadVideoDetail(aid = 10)
+            runCurrent()
+
+            val list = seededVideoList.value
+            assertThat(list.map { it.aid }).containsExactly(10L, 20L).inOrder()
+            assertThat(list.map { it.title }).containsExactly("第一话", "第二话").inOrder()
+            assertThat(seededVideoListTitle.value).isEqualTo("24分钟合集")
+            viewModel.viewModelScope.cancel()
+        }
+
+    @Test
+    fun `loadVideoDetail falls back to single item when video not in ugc season`() =
+        runTest(testDispatcher) {
+            stubWritableVideoList()
+            val season =
+                UgcSeason(
+                    id = 1,
+                    title = "别的合集",
+                    cover = "",
+                    sections = listOf(seasonSection("正片", 20L to "第一话", 30L to "第二话")),
+                )
+            every { videoInfoRepository.videoDetail } returns
+                MutableStateFlow(fakeVideoDetail(cid = 111L, ugcSeason = season))
+            initSession(aid = 10, cid = 0L)
+
+            viewModel.loadVideoDetail(aid = 10)
+            runCurrent()
+
+            val list = seededVideoList.value
+            assertThat(list).hasSize(1)
+            assertThat(list[0].aid).isEqualTo(10L)
+            assertThat(seededVideoListTitle.value).isNull()
+            viewModel.viewModelScope.cancel()
+        }
+
+    @Test
+    fun `playNewVideo replaces single item list with ugc season from loaded detail`() =
+        runTest(testDispatcher) {
+            stubWritableVideoList()
+            val season =
+                UgcSeason(
+                    id = 1,
+                    title = "24分钟合集",
+                    cover = "",
+                    sections = listOf(seasonSection("正片", 10L to "第一话", 20L to "第二话")),
+                )
+            val detail = fakeVideoDetail(cid = 111L, ugcSeason = season)
+            every { videoInfoRepository.videoDetail } returns MutableStateFlow(detail)
+            coEvery { videoPlayRepository.getPlayData(any(), any(), any()) } coAnswers {
+                delay(Long.MAX_VALUE)
+                error("unreachable")
+            }
+
+            viewModel.playNewVideo(VideoListItem(aid = 10, cid = 111, title = "第一话"))
+            advanceUntilIdle()
+
+            assertThat(seededVideoList.value.map { it.aid }).containsExactly(10L, 20L).inOrder()
+            assertThat(seededVideoListTitle.value).isEqualTo("24分钟合集")
+            viewModel.viewModelScope.cancel()
+        }
+
+    private fun seasonSection(
+        title: String,
+        vararg episodes: Pair<Long, String>,
+    ) = Section(
+        id = 1,
+        title = title,
+        episodes =
+            episodes.mapIndexed { index, (aid, epTitle) ->
+                Episode(
+                    id = index + 1,
+                    aid = aid,
+                    bvid = "BV$aid",
+                    cid = aid * 10,
+                    epid = null,
+                    title = epTitle,
+                    longTitle = epTitle,
+                    cover = "",
+                    duration = 900,
+                    dimension = Dimension(1920, 1080),
+                )
+            },
+    )
 }

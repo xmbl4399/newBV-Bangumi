@@ -48,10 +48,13 @@ class VideoListViewModel
 
         init {
             viewModelScope.launch {
-                videoInfoRepository.videoList
-                    .collect { list ->
+                combine(
+                    videoInfoRepository.videoList,
+                    videoInfoRepository.videoListTitle,
+                ) { list, title -> list to title }
+                    .collect { (list, title) ->
                         if (list.isEmpty()) return@collect
-                        _videoListState.update { it.copy(videoList = list) }
+                        _videoListState.update { it.copy(videoList = list, videoListTitle = title) }
                     }
             }
             viewModelScope.launch {
@@ -148,5 +151,7 @@ class VideoListViewModel
  */
 data class VideoListState(
     val videoList: List<VideoListItem> = emptyList(),
+    /** 列表标题：UGC 合集名 / 番剧名；普通单视频列表为 null */
+    val videoListTitle: String? = null,
     val relatedVideos: List<RelatedVideo> = emptyList(),
 )

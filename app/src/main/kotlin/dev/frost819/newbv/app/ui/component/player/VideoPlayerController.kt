@@ -627,6 +627,7 @@ fun VideoPlayerController(
                 show = showListController,
                 currentCid = uiState.cid,
                 videoList = uiState.videoList,
+                title = uiState.videoListTitle,
                 onPlayNewVideo = onPlayNewVideo,
             )
 

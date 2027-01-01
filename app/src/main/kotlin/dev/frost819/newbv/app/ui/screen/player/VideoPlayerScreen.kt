@@ -134,7 +134,7 @@ fun VideoPlayerScreen(
         resumeAfterInteraction = false
     }
 
-    // 合并 UI 状态（包含 videoList 和 relatedVideos）
+    // 合并 UI 状态（包含 videoList、合集标题和 relatedVideos）
     val mergedUiState =
         remember(
             uiState,
@@ -145,6 +145,7 @@ fun VideoPlayerScreen(
             subtitleData,
             subtitleList,
             videoListState.videoList,
+            videoListState.videoListTitle,
             videoListState.relatedVideos,
         ) {
             uiState.copy(
@@ -155,6 +156,7 @@ fun VideoPlayerScreen(
                 subtitleData = subtitleData,
                 subtitleList = subtitleList,
                 videoList = videoListState.videoList,
+                videoListTitle = videoListState.videoListTitle,
                 relatedVideos = videoListState.relatedVideos.map { VideoCardData.fromRelatedVideo(it) },
             )
         }

@@ -53,6 +53,10 @@ class VideoInfoRepository
         private val _videoList = MutableStateFlow<List<VideoListItem>>(emptyList())
         val videoList = _videoList.asStateFlow()
 
+        /** 播放列表标题（UGC 合集名 / 番剧名）；普通单视频或分 P 列表为 null */
+        private val _videoListTitle = MutableStateFlow<String?>(null)
+        val videoListTitle = _videoListTitle.asStateFlow()
+
         private val _videoDetail = MutableStateFlow<VideoDetail?>(null)
         val videoDetail = _videoDetail.asStateFlow()
 
@@ -159,12 +163,29 @@ class VideoInfoRepository
             }.getOrNull()
 
         /**
-         * 更新视频列表。
+         * 更新视频列表（无合集 / 番剧标题），同时清除之前的列表标题。
          *
          * @param items 新的视频列表
          */
         fun updateVideoList(items: List<VideoListItem>) {
+            updateVideoList(items, title = null)
+        }
+
+        /**
+         * 更新视频列表并设置列表标题。
+         *
+         * UGC 合集传合集名、番剧分集传番剧名，播放器「分集」面板会把它显示在列表顶部；
+         * 普通单视频 / 分 P 列表标题为 null。
+         *
+         * @param items 新的视频列表
+         * @param title 列表标题；空白视为 null
+         */
+        fun updateVideoList(
+            items: List<VideoListItem>,
+            title: String?,
+        ) {
             _videoList.update { items }
+            _videoListTitle.value = title?.takeIf { it.isNotBlank() }
         }
 
         /**

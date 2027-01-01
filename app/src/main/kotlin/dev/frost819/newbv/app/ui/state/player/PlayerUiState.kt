@@ -64,6 +64,8 @@ data class PlayerUiState(
     val subtitleList: List<Subtitle> = emptyList(),
     // 列表
     val videoList: List<VideoListItem> = emptyList(),
+    /** 列表标题：UGC 合集名 / 番剧名；普通单视频列表为 null，分集面板顶部展示 */
+    val videoListTitle: String? = null,
     val relatedVideos: List<VideoCardData> = emptyList(),
 ) {
     /**
