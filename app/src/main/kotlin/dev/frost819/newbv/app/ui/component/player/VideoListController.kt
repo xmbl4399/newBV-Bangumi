@@ -5,7 +5,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -83,9 +82,7 @@ fun VideoListController(
                 }
 
             if (currentIndex != -1) {
-                // 列表顶部有合集标题占 1 项，滚动下标需相应后移
-                val headerCount = if (title.isNullOrBlank()) 0 else 1
-                listState.animateScrollToItem(currentIndex + headerCount)
+                listState.animateScrollToItem(currentIndex)
 
                 val isChild =
                     videoList
@@ -114,33 +111,35 @@ fun VideoListController(
                     containerColor = Color.Black.copy(alpha = 0.5f),
                 ),
         ) {
-            Box(
+            Column(
                 modifier =
                     Modifier
                         .width(300.dp)
                         .fillMaxSize(),
-                contentAlignment = Alignment.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                if (!title.isNullOrBlank()) {
+                    Text(
+                        text = title,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 LazyColumn(
+                    modifier = Modifier.weight(1f),
                     state = listState,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(vertical = 60.dp),
+                    contentPadding = PaddingValues(vertical = 16.dp),
                 ) {
-                    if (!title.isNullOrBlank()) {
-                        item(key = "video_list_title") {
-                            Text(
-                                text = title,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                                color = Color.White.copy(alpha = 0.85f),
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
                     items(
                         items = videoList,
-                        key = { it.cid },
+                        key = { "${it.aid}-${it.cid}" },
                     ) { video ->
                         VideoListItemRow(
                             video = video,

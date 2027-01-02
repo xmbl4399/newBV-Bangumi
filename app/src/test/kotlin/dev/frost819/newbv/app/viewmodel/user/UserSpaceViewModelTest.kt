@@ -2,10 +2,17 @@ package dev.frost819.newbv.app.viewmodel.user
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import dev.frost819.newbv.app.data.VideoInfoRepository
+import dev.frost819.newbv.app.entity.player.VideoListItem
+import dev.frost819.newbv.app.viewmodel.user.UserCollectionSectionState
 import dev.frost819.newbv.biliapi.entity.user.SpaceVideo
 import dev.frost819.newbv.biliapi.entity.user.SpaceVideoData
 import dev.frost819.newbv.biliapi.entity.user.SpaceVideoOrder
 import dev.frost819.newbv.biliapi.entity.user.SpaceVideoPage
+import dev.frost819.newbv.biliapi.entity.user.UserCollectionKind
+import dev.frost819.newbv.biliapi.entity.user.UserCollectionSection
+import dev.frost819.newbv.biliapi.entity.user.UserCollectionSectionsDataPage
+import dev.frost819.newbv.biliapi.entity.user.UserCollectionVideosPage
 import dev.frost819.newbv.biliapi.repositories.UserRepository
 import dev.frost819.newbv.data.datastore.Prefs
 import io.mockk.coEvery
@@ -13,7 +20,9 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
+import io.mockk.slot
 import io.mockk.unmockkObject
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -39,12 +48,14 @@ class UserSpaceViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
 
     private lateinit var userRepository: UserRepository
+    private lateinit var videoInfoRepository: VideoInfoRepository
     private lateinit var viewModel: UserSpaceViewModel
 
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         userRepository = mockk()
+        videoInfoRepository = mockk(relaxed = true)
 
         mockkObject(Prefs)
         every { Prefs.apiType } returns DataApiType.Web
@@ -59,7 +70,8 @@ class UserSpaceViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun createViewModel(): UserSpaceViewModel = UserSpaceViewModel(userRepository = userRepository)
+    private fun createViewModel(): UserSpaceViewModel =
+        UserSpaceViewModel(userRepository = userRepository, videoInfoRepository = videoInfoRepository)
 
     private fun fakeVideo(aid: Long) =
         SpaceVideo(
@@ -452,5 +464,80 @@ class UserSpaceViewModelTest {
 
             coVerify(exactly = 0) { userRepository.followUser(any(), any()) }
             coVerify(exactly = 0) { userRepository.unfollowUser(any(), any()) }
+        }
+
+    private fun fakeSection(
+        id: Long = 501L,
+        kind: UserCollectionKind = UserCollectionKind.SEASON,
+        videos: List<SpaceVideo>,
+    ) = UserCollectionSection(
+        kind = kind,
+        id = id,
+        title = "第九卷",
+        totalCount = 3,
+        videos = videos.toList(),
+    )
+
+    @Test
+    fun `selectTab loads collection sections lazily`() =
+        runTest(testDispatcher) {
+            val section = fakeSection(videos = listOf(fakeVideo(1L), fakeVideo(2L)))
+            coEvery { userRepository.getUserCollectionSections(any(), any(), any()) } returns
+                UserCollectionSectionsDataPage(sections = listOf(section))
+            viewModel = createViewModel()
+            viewModel.init(100L, "UP")
+            advanceUntilIdle()
+            coVerify(exactly = 0) { userRepository.getUserCollectionSections(any(), any(), any()) }
+
+            viewModel.selectTab(UserSpaceTab.Collections)
+            advanceUntilIdle()
+
+            assertThat(viewModel.uiState.value.tab).isEqualTo(UserSpaceTab.Collections)
+            assertThat(
+                viewModel.uiState.value.collectionSections
+                    .map { it.section.stableId },
+            ).containsExactly(section.stableId)
+            coVerify(exactly = 1) { userRepository.getUserCollectionSections(mid = 100L, pageNumber = 1) }
+        }
+
+    @Test
+    fun `loadMoreSectionVideos appends new videos and stops at total`() =
+        runTest(testDispatcher) {
+            val section = fakeSection(videos = listOf(fakeVideo(1L)))
+            coEvery { userRepository.getUserCollectionSections(any(), any(), any()) } returns
+                UserCollectionSectionsDataPage(sections = listOf(section))
+            coEvery { userRepository.getUserCollectionVideos(any(), any(), any(), any(), any()) } returns
+                UserCollectionVideosPage(videos = listOf(fakeVideo(1L), fakeVideo(2L), fakeVideo(3L)), totalCount = 3)
+            viewModel = createViewModel()
+            viewModel.init(100L, "UP")
+            viewModel.selectTab(UserSpaceTab.Collections)
+            advanceUntilIdle()
+
+            viewModel.loadMoreSectionVideos(100L, section.stableId)
+            advanceUntilIdle()
+
+            val state =
+                viewModel.uiState.value.collectionSections
+                    .single()
+            assertThat(state.section.videos.map { it.aid }).containsExactly(1L, 2L, 3L).inOrder()
+            assertThat(state.hasMore).isFalse()
+        }
+
+    @Test
+    fun `prepareSectionPlaylist writes whole section with collection title`() =
+        runTest(testDispatcher) {
+            val section = fakeSection(videos = listOf(fakeVideo(1L), fakeVideo(2L)))
+            viewModel = createViewModel()
+            viewModel.init(100L, "UP")
+            advanceUntilIdle()
+
+            viewModel.prepareSectionPlaylist(section, clickedAid = 2L)
+            advanceUntilIdle()
+
+            val itemsSlot = slot<List<VideoListItem>>()
+            val titleSlot = slot<String>()
+            verify { videoInfoRepository.updateVideoList(capture(itemsSlot), capture(titleSlot)) }
+            assertThat(itemsSlot.captured.map { it.aid }).containsExactly(1L, 2L).inOrder()
+            assertThat(titleSlot.captured).isEqualTo("合集：第九卷（3）")
         }
 }

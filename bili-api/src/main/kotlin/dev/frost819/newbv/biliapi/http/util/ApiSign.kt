@@ -115,6 +115,7 @@ private val HttpRequestBuilder.isAppRequest: Boolean
 internal fun isWbiGetPath(encodedPath: String): Boolean =
     encodedPath.contains("wbi") ||
         encodedPath.contains("/x/polymer/web-dynamic/v1/feed/all") ||
+        encodedPath.contains("/x/polymer/web-space/seasons_series_list") ||
         encodedPath.contains("/pgc/player/web/playurl") ||
         encodedPath.contains("/pgc/player/web/v2/playurl") ||
         encodedPath.contains("/xlive/web-room/v1/index/getDanmuInfo")

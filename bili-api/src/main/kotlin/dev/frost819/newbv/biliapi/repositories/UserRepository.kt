@@ -9,6 +9,9 @@ import dev.frost819.newbv.biliapi.entity.user.FollowedUser
 import dev.frost819.newbv.biliapi.entity.user.SpaceVideoData
 import dev.frost819.newbv.biliapi.entity.user.SpaceVideoOrder
 import dev.frost819.newbv.biliapi.entity.user.SpaceVideoPage
+import dev.frost819.newbv.biliapi.entity.user.UserCollectionKind
+import dev.frost819.newbv.biliapi.entity.user.UserCollectionSectionsDataPage
+import dev.frost819.newbv.biliapi.entity.user.UserCollectionVideosPage
 import dev.frost819.newbv.biliapi.entity.user.UserSpaceInfo
 import dev.frost819.newbv.biliapi.grpc.utils.handleGrpcException
 import dev.frost819.newbv.biliapi.http.BiliHttpApi
@@ -188,6 +191,53 @@ class UserRepository(
                         ).getResponseData()
                 SpaceVideoData.fromAppSpaceVideoData(appSpaceVideoData)
             }
+        }
+
+    /** 获取 UP 主空间的「合集和系列」分段列表（Web 接口，无需登录态）。 */
+    suspend fun getUserCollectionSections(
+        mid: Long,
+        pageNumber: Int = 1,
+        pageSize: Int = 10,
+    ): UserCollectionSectionsDataPage =
+        UserCollectionSectionsDataPage.fromHttp(
+            BiliHttpApi
+                .getUserCollectionSections(
+                    mid = mid,
+                    pageNumber = pageNumber,
+                    pageSize = pageSize,
+                ).getResponseData(),
+        )
+
+    /** 加载某个合集 / 系列分段的首页视频（列表接口只预置 6 个，用于点击卡片时立即提供播放列表种子）。 */
+    suspend fun getUserCollectionVideos(
+        mid: Long,
+        kind: UserCollectionKind,
+        sectionId: Long,
+        pageNumber: Int = 1,
+        pageSize: Int = 30,
+    ): UserCollectionVideosPage =
+        when (kind) {
+            UserCollectionKind.SEASON ->
+                UserCollectionVideosPage.fromSeason(
+                    BiliHttpApi
+                        .getUserSeasonArchives(
+                            mid = mid,
+                            seasonId = sectionId,
+                            pageNumber = pageNumber,
+                            pageSize = pageSize,
+                        ).getResponseData(),
+                )
+
+            UserCollectionKind.SERIES ->
+                UserCollectionVideosPage.fromSeries(
+                    BiliHttpApi
+                        .getUserSeriesArchives(
+                            mid = mid,
+                            seriesId = sectionId,
+                            pageNumber = pageNumber,
+                            pageSize = pageSize,
+                        ).getResponseData(),
+                )
         }
 
     suspend fun getDynamicVideos(

@@ -272,6 +272,7 @@ class ApiSignTest {
     fun `isWbiGetPath signs dynamic feed path`() {
         // B 站 2025 年起对动态关注流强制校验 wts / w_rid
         assertThat(isWbiGetPath("/x/polymer/web-dynamic/v1/feed/all")).isTrue()
+        assertThat(isWbiGetPath("/x/polymer/web-space/seasons_series_list")).isTrue()
     }
 
     @Test

@@ -1993,6 +1993,31 @@ class PlayerViewModelTest {
         }
 
     @Test
+    fun `loadVideoDetail replaces incomplete cid-zero seed list with full ugc season`() =
+        runTest(testDispatcher) {
+            stubWritableVideoList()
+            val season =
+                UgcSeason(
+                    id = 1,
+                    title = "24分钟合集",
+                    cover = "",
+                    sections = listOf(seasonSection("正片", 10L to "第一话", 20L to "第二话")),
+                )
+            seededVideoList.value = listOf(VideoListItem(aid = 10, cid = 0, title = "第一话"))
+            every { videoInfoRepository.videoDetail } returns
+                MutableStateFlow(fakeVideoDetail(cid = 111L, ugcSeason = season))
+            initSession(aid = 10, cid = 0L)
+
+            viewModel.loadVideoDetail(aid = 10)
+            runCurrent()
+
+            assertThat(seededVideoList.value.map { it.aid }).containsExactly(10L, 20L).inOrder()
+            assertThat(seededVideoList.value.map { it.cid }).containsExactly(100L, 200L).inOrder()
+            assertThat(seededVideoListTitle.value).isEqualTo("24分钟合集")
+            viewModel.viewModelScope.cancel()
+        }
+
+    @Test
     fun `loadVideoDetail falls back to single item when video not in ugc season`() =
         runTest(testDispatcher) {
             stubWritableVideoList()

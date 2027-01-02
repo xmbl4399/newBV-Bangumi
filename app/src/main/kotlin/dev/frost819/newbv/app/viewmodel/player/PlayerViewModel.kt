@@ -397,8 +397,10 @@ class PlayerViewModel
         private fun ensureVideoList(detail: VideoDetail?) {
             val state = _uiState.value
             if (state.aid <= 0L) return
-            // 列表已包含当前视频（详情页准备）时保持原样
-            if (videoInfoRepository.videoList.value.any { it.aid == state.aid }) return
+            // 列表已包含当前视频（详情页准备）时保持原样；
+            // 但若当前 aid 对应的是不完整的合集种子列表（cid=0），仍需用完整 ugcSeason 替换
+            val existingList = videoInfoRepository.videoList.value
+            if (existingList.any { it.aid == state.aid } && existingList.none { it.cid == 0L }) return
 
             // UGC 合集：详情带 ugcSeason 且当前视频属于其中某个分段时，用整段合集分集作为播放列表，
             // 让历史 / 收藏 / 搜索 / 直接播放等没有经过合集入口的路径也能看到整个合集与「下一集」

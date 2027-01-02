@@ -43,8 +43,11 @@ import dev.frost819.newbv.biliapi.http.entity.user.MyInfoData
 import dev.frost819.newbv.biliapi.http.entity.user.RelationData
 import dev.frost819.newbv.biliapi.http.entity.user.RelationStat
 import dev.frost819.newbv.biliapi.http.entity.user.UserCardData
+import dev.frost819.newbv.biliapi.http.entity.user.UserCollectionSectionsData
 import dev.frost819.newbv.biliapi.http.entity.user.UserFollowData
 import dev.frost819.newbv.biliapi.http.entity.user.UserInfoData
+import dev.frost819.newbv.biliapi.http.entity.user.UserSeasonArchivesData
+import dev.frost819.newbv.biliapi.http.entity.user.UserSeriesArchivesData
 import dev.frost819.newbv.biliapi.http.entity.user.WebSpaceVideoData
 import dev.frost819.newbv.biliapi.http.entity.user.favorite.FavoriteFolderInfo
 import dev.frost819.newbv.biliapi.http.entity.user.favorite.FavoriteFolderInfoListData
@@ -1476,6 +1479,63 @@ object BiliHttpApi {
                 parameter("order", order)
                 parameter("ts", ts)
                 parameter("access_key", accessKey)
+            }.body()
+
+    /**
+     * UP 主空间的「合集和系列」列表（WBI 签名）。
+     *
+     * 端点 `/x/polymer/web-space/seasons_series_list`，由 [encApiSign] 自动加 `w_rid`/`wts`。
+     */
+    suspend fun getUserCollectionSections(
+        mid: Long,
+        pageNumber: Int = 1,
+        pageSize: Int = 10,
+    ): BiliResponse<UserCollectionSectionsData> =
+        client
+            .get("/x/polymer/web-space/seasons_series_list") {
+                parameter("mid", mid)
+                parameter("page_num", pageNumber)
+                parameter("page_size", pageSize)
+                parameter("web_location", "333.999")
+                header("referer", "https://space.bilibili.com")
+            }.body()
+
+    /** 合集（season）内分集列表。 */
+    suspend fun getUserSeasonArchives(
+        mid: Long,
+        seasonId: Long,
+        pageNumber: Int = 1,
+        pageSize: Int = 30,
+        sortReverse: Boolean = false,
+    ): BiliResponse<UserSeasonArchivesData> =
+        client
+            .get("/x/polymer/web-space/seasons_archives_list") {
+                parameter("mid", mid)
+                parameter("season_id", seasonId)
+                parameter("sort_reverse", sortReverse)
+                parameter("page_num", pageNumber)
+                parameter("page_size", pageSize)
+                parameter("web_location", "333.999")
+                header("referer", "https://space.bilibili.com")
+            }.body()
+
+    /** 系列（series）内视频列表。 */
+    suspend fun getUserSeriesArchives(
+        mid: Long,
+        seriesId: Long,
+        pageNumber: Int = 1,
+        pageSize: Int = 20,
+        sort: String = "desc",
+    ): BiliResponse<UserSeriesArchivesData> =
+        client
+            .get("/x/series/archives") {
+                parameter("mid", mid)
+                parameter("series_id", seriesId)
+                parameter("pn", pageNumber)
+                parameter("ps", pageSize)
+                parameter("sort", sort)
+                parameter("only_normal", "true")
+                header("referer", "https://space.bilibili.com")
             }.body()
 
     /**

@@ -3,9 +3,12 @@ package dev.frost819.newbv.app.viewmodel.user
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.frost819.newbv.app.data.VideoInfoRepository
+import dev.frost819.newbv.app.entity.player.VideoListItem
 import dev.frost819.newbv.biliapi.entity.user.SpaceVideo
 import dev.frost819.newbv.biliapi.entity.user.SpaceVideoOrder
 import dev.frost819.newbv.biliapi.entity.user.SpaceVideoPage
+import dev.frost819.newbv.biliapi.entity.user.UserCollectionSection
 import dev.frost819.newbv.biliapi.repositories.UserRepository
 import dev.frost819.newbv.core.log.Loggers
 import dev.frost819.newbv.data.datastore.Prefs
@@ -26,6 +29,23 @@ import dev.frost819.newbv.data.datastore.ApiType as DataApiType
 
 private const val LOAD_TIMEOUT_MS = 10_000L
 
+/** 用户空间页 Tab。 */
+enum class UserSpaceTab {
+    /** 投稿视频网格 */
+    Archive,
+
+    /** 合集和系列 */
+    Collections,
+}
+
+/** 单个合集 / 系列分段的分页状态。 */
+data class UserCollectionSectionState(
+    val section: UserCollectionSection,
+    val nextPage: Int = 2,
+    val hasMore: Boolean = true,
+    val loading: Boolean = false,
+)
+
 /**
  * 用户空间页 UiState。
  *
@@ -35,12 +55,17 @@ data class UserSpaceUiState(
     val mid: Long = 0L,
     val name: String = "",
     val face: String = "",
+    val tab: UserSpaceTab = UserSpaceTab.Archive,
     val videos: List<SpaceVideo> = emptyList(),
     val loading: Boolean = false,
     val error: Boolean = false,
     val hasMore: Boolean = true,
     val isFollowing: Boolean = false,
     val followLoading: Boolean = false,
+    val collectionSections: List<UserCollectionSectionState> = emptyList(),
+    val collectionLoading: Boolean = false,
+    val collectionError: Boolean = false,
+    val collectionHasMore: Boolean = true,
 )
 
 /**
@@ -66,6 +91,7 @@ class UserSpaceViewModel
     @Inject
     constructor(
         private val userRepository: UserRepository,
+        private val videoInfoRepository: VideoInfoRepository,
     ) : ViewModel() {
         private val logger = Loggers.get("UserSpaceViewModel")
 
@@ -76,6 +102,10 @@ class UserSpaceViewModel
         val uiEffect: SharedFlow<UserSpaceUiEffect> = _uiEffect.asSharedFlow()
 
         private var videoPage = SpaceVideoPage()
+        private var collectionPage = 1
+        private var collectionTotalPages = 1
+        private var collectionRequestToken = 0
+        private val loadedCollectionIds = mutableSetOf<String>()
 
         private fun prefApiType(): BiliApiType =
             when (Prefs.apiType) {
@@ -106,8 +136,12 @@ class UserSpaceViewModel
                         face = face ?: "",
                         // 切换到其他用户时先清空关注状态，等待本次查询返回
                         isFollowing = if (sameMid) it.isFollowing else false,
+                        tab = if (sameMid) it.tab else UserSpaceTab.Archive,
+                        collectionSections = if (sameMid) it.collectionSections else emptyList(),
+                        collectionHasMore = true,
                     )
                 }
+                if (!sameMid) resetCollections()
                 loadVideos(mid)
             }
 
@@ -187,8 +221,41 @@ class UserSpaceViewModel
             }
         }
 
+        fun selectTab(tab: UserSpaceTab) {
+            if (_uiState.value.tab == tab) return
+            _uiState.update { it.copy(tab = tab) }
+            if (tab == UserSpaceTab.Collections) {
+                loadCollections(_uiState.value.mid)
+            }
+        }
+
+        /**
+         * 为合集 / 系列中的某个分段准备播放列表并带上合集标题。
+         *
+         * 点击分段内任一视频时，把该分段已加载的视频作为「分集」列表，
+         * 播放器「分集」面板顶部显示合集名，与详情页合集入口保持一致。
+         */
+        fun prepareSectionPlaylist(
+            section: UserCollectionSection,
+            clickedAid: Long,
+        ) {
+            val items =
+                section.videos.map {
+                    VideoListItem(aid = it.aid, cid = 0L, title = it.title, authorMid = _uiState.value.mid)
+                }
+            if (items.isEmpty()) return
+            val ordered =
+                if (items.any { it.aid == clickedAid }) {
+                    items
+                } else {
+                    items + VideoListItem(aid = clickedAid, cid = 0L, title = "")
+                }
+            videoInfoRepository.updateVideoList(ordered, section.displayTitle)
+        }
+
         fun refresh(mid: Long) {
             videoPage = SpaceVideoPage()
+            resetCollections()
             _uiState.update {
                 it.copy(
                     videos = emptyList(),
@@ -197,6 +264,128 @@ class UserSpaceViewModel
                 )
             }
             loadVideos(mid)
+            if (_uiState.value.tab == UserSpaceTab.Collections) loadCollections(mid)
+        }
+
+        private fun resetCollections() {
+            collectionRequestToken++
+            collectionPage = 1
+            collectionTotalPages = 1
+            loadedCollectionIds.clear()
+            _uiState.update {
+                it.copy(
+                    collectionSections = emptyList(),
+                    collectionHasMore = true,
+                    collectionError = false,
+                )
+            }
+        }
+
+        fun loadCollections(mid: Long) {
+            val state = _uiState.value
+            if (mid <= 0L || state.collectionLoading || !state.collectionHasMore) return
+
+            _uiState.update { it.copy(collectionLoading = true, collectionError = false) }
+            val targetPage = collectionPage
+            viewModelScope.launch {
+                runCatching {
+                    withTimeout(LOAD_TIMEOUT_MS) {
+                        userRepository.getUserCollectionSections(mid = mid, pageNumber = targetPage)
+                    }
+                }.onSuccess { data ->
+                    collectionPage = targetPage + 1
+                    collectionTotalPages = data.totalPages
+                    val inserted =
+                        data.sections
+                            .filter { loadedCollectionIds.add(it.stableId) }
+                            .map { UserCollectionSectionState(section = it) }
+                    _uiState.update {
+                        it.copy(
+                            collectionSections = it.collectionSections + inserted,
+                            collectionLoading = false,
+                            collectionHasMore = targetPage < collectionTotalPages,
+                        )
+                    }
+                }.onFailure { error ->
+                    if (error is CancellationException && error !is TimeoutCancellationException) {
+                        throw error
+                    }
+                    logger.error(error) { "Failed to load user collection sections" }
+                    _uiState.update { it.copy(collectionLoading = false, collectionError = true) }
+                }
+            }
+        }
+
+        /** 分段内横向滚动到末尾时加载下一页视频。 */
+        fun loadMoreSectionVideos(
+            mid: Long,
+            sectionStableId: String,
+        ) {
+            val state = _uiState.value
+            if (mid <= 0L || state.collectionLoading) return
+            val index = state.collectionSections.indexOfFirst { it.section.stableId == sectionStableId }
+            if (index == -1) return
+            val sectionState = state.collectionSections[index]
+            if (sectionState.loading || !sectionState.hasMore) return
+
+            val section = sectionState.section
+            val targetPage = sectionState.nextPage
+            // 列表接口的每页 page_size 固定为 6（预置卡片），续页必须用同样的 6 才能不跳过视频
+            val pageSize = 6
+            val requestToken = collectionRequestToken
+            updateSectionState(sectionStableId) { it.copy(loading = true) }
+
+            viewModelScope.launch {
+                runCatching {
+                    withTimeout(LOAD_TIMEOUT_MS) {
+                        userRepository.getUserCollectionVideos(
+                            mid = mid,
+                            kind = section.kind,
+                            sectionId = section.id,
+                            pageNumber = targetPage,
+                            pageSize = pageSize,
+                        )
+                    }
+                }.onSuccess { page ->
+                    if (requestToken != collectionRequestToken) return@launch
+                    val existingBvids = section.videos.map { it.bvid }.toSet()
+                    val newVideos = page.videos.filter { it.bvid.isNotBlank() && it.bvid !in existingBvids }
+                    val total = page.totalCount
+                    updateSectionState(sectionStableId) { current ->
+                        val merged = current.section.copy(videos = current.section.videos + newVideos)
+                        // 接口按 (page_num-1)*6 跳过条目；空页并不等于后面没有数据，按总数判断是否结束
+                        val reachedTotal = total != null && total > 0 && merged.videos.size >= total
+                        current.copy(
+                            section = merged,
+                            nextPage = targetPage + 1,
+                            hasMore = !reachedTotal && page.videos.isNotEmpty(),
+                            loading = false,
+                        )
+                    }
+                }.onFailure { error ->
+                    if (error is CancellationException && error !is TimeoutCancellationException) {
+                        throw error
+                    }
+                    logger.error(error) { "Failed to load section videos: $sectionStableId" }
+                    if (requestToken == collectionRequestToken) {
+                        updateSectionState(sectionStableId) { it.copy(loading = false) }
+                    }
+                }
+            }
+        }
+
+        private fun updateSectionState(
+            stableId: String,
+            transform: (UserCollectionSectionState) -> UserCollectionSectionState,
+        ) {
+            _uiState.update { state ->
+                state.copy(
+                    collectionSections =
+                        state.collectionSections.map { item ->
+                            if (item.section.stableId == stableId) transform(item) else item
+                        },
+                )
+            }
         }
 
         fun loadVideos(mid: Long) {
