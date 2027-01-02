@@ -25,7 +25,7 @@
 
 ## 下载与安装
 
-- **下载**：[GitHub Releases](https://github.com/xmbl4399/newBV-Bangumi/releases)（当前最新 `v0.1.19`）。
+- **下载**：[GitHub Releases](https://github.com/xmbl4399/newBV-Bangumi/releases)（当前最新 `v0.1.20`）。
   APK 命名格式：`newBV_<versionCode>_<versionName>_release.apk`。
 - **安装要求**：Android 5.0+（minSdk 21）；应用名 `new BV`，包名 `dev.frost819.newbv`。
 - **覆盖升级**：与上游官方 newBV 签名不同，**无法覆盖安装官方版本**；与本仓库 `v0.1.12` 及以上版本同签名，可直接覆盖升级。
